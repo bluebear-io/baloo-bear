@@ -354,6 +354,29 @@ class TestLifespan:
         mock_init.assert_not_called()
         mock_close.assert_not_called()
 
+    @pytest.mark.asyncio
+    async def test_lifespan_refuses_to_start_without_webhook_secret(self):
+        with (
+            patch("baloo.github.webhook_handler.init_db", new=AsyncMock()) as mock_init,
+            patch("baloo.github.webhook_handler.settings") as mock_settings,
+        ):
+            mock_settings.webhook_pre_verified = False
+            mock_settings.github_webhook_secret = ""
+            with pytest.raises(RuntimeError, match="GITHUB_WEBHOOK_SECRET"):
+                async with lifespan(app):
+                    pass
+
+        mock_init.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_lifespan_starts_without_secret_when_pre_verified(self):
+        with patch("baloo.github.webhook_handler.settings") as mock_settings:
+            mock_settings.webhook_pre_verified = True
+            mock_settings.github_webhook_secret = ""
+            mock_settings.database_enabled = False
+            async with lifespan(app):
+                pass
+
 
 def _check_payload(event: str, action: str = "rerequested", pulls: bool = True) -> dict:
     return {

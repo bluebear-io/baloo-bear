@@ -75,6 +75,11 @@ def verify_webhook_signature(payload_body: bytes, signature_header: str) -> bool
         logger.debug("Webhook signature check skipped — WEBHOOK_PRE_VERIFIED is enabled")
         return True
 
+    if not settings.github_webhook_secret:
+        # An empty key makes the HMAC forgeable by anyone, so fail closed.
+        logger.error("GITHUB_WEBHOOK_SECRET is empty; rejecting webhook")
+        return False
+
     if not signature_header:
         return False
 
