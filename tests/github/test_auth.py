@@ -78,6 +78,14 @@ class TestVerifyWebhookSignature:
 
         assert _verify(payload, "sha1=abc123") is False
 
+    def test_empty_secret_rejects_signature_forged_with_empty_key(self, monkeypatch, payload):
+        """An unset secret fails closed instead of accepting HMACs keyed with ""."""
+        monkeypatch.setenv("GITHUB_WEBHOOK_SECRET", "")
+        monkeypatch.setenv("WEBHOOK_PRE_VERIFIED", "false")
+        forged = "sha256=" + hmac.new(b"", payload, hashlib.sha256).hexdigest()
+
+        assert _verify(payload, forged) is False
+
 
 class TestWebhookPreVerified:
     """Tests for WEBHOOK_PRE_VERIFIED mode (DEN-1663)."""
