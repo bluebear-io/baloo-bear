@@ -265,6 +265,11 @@ class Settings(BaseSettings):
         default=400_000,
         description="Maximum characters of numbered file content sent in one judge call",
     )
+    coding_standards_max_tool_calls: int = Field(
+        default=5,
+        ge=0,
+        description="Read-only tool calls one judge call may make on the PR head; 0 disables tools",
+    )
 
     # Fidelity Report Configuration
     fidelity_enabled: bool = Field(

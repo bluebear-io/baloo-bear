@@ -19,7 +19,7 @@ from baloo.github.models import (
     ReviewComment,
     ReviewSeverity,
 )
-from baloo.standards.diff import PatchParseError, changed_ranges
+from baloo.standards.diff import PatchParseError, changed_ranges, removed_lines
 from baloo.standards.judge import (
     JudgeError,
     JudgeFile,
@@ -174,6 +174,7 @@ async def _judge(
                 by_skill.setdefault(ref, []).append(judge_files[path])
 
     model = str(resolve_setting("coding_standards_model"))
+    max_tool_calls = int(resolve_setting("coding_standards_max_tool_calls"))
     semaphore = asyncio.Semaphore(int(resolve_setting("coding_standards_max_concurrency")))
 
     async def run(
@@ -181,7 +182,14 @@ async def _judge(
     ) -> tuple[SkillRef, list[Violation]]:
         async with semaphore:
             try:
-                result = await judge_skill(ref.skill, skill_content, batch, model=model)
+                result = await judge_skill(
+                    ref.skill,
+                    skill_content,
+                    batch,
+                    model=model,
+                    repo_root=target.root,
+                    max_tool_calls=max_tool_calls,
+                )
             except Exception as error:
                 logger.exception("Coding standards judge failed for skill %s", ref.skill)
                 if isinstance(error, JudgeError):
@@ -264,7 +272,14 @@ def _load_judge_file(
             f"the checked-out file has {len(lines)} lines"
         )
         return None
-    return JudgeFile(path=change.filename, lines=lines, changed_ranges=ranges)
+    return JudgeFile(
+        path=change.filename,
+        lines=lines,
+        changed_ranges=ranges,
+        removed=removed_lines(change.patch),
+        status=change.status,
+        previous_path=change.previous_filename,
+    )
 
 
 def _batches(
