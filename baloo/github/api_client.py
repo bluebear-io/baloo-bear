@@ -215,6 +215,7 @@ class GitHubAPIClient:
                 deletions=file["deletions"],
                 changes=file["changes"],
                 patch=file.get("patch"),
+                previous_filename=file.get("previous_filename"),
             )
             for file in files_data
         ]
@@ -330,6 +331,7 @@ class GitHubAPIClient:
                         deletions=file.get("deletions", 0),
                         changes=file.get("changes", 0),
                         patch=file.get("patch"),
+                        previous_filename=file.get("previous_filename"),
                     )
                 )
             patch = file.get("patch")

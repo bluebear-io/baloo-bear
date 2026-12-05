@@ -64,6 +64,8 @@ class PIAgentOptions:
     # An agent with no cwd inherits the server's, so without this it would read Baloo's own
     # AGENTS.md as instructions.
     no_context_files: bool = False
+    # Tool calls after which the agent is told to stop using tools and answer; None means no cap.
+    max_tool_calls: int | None = None
     # Human-readable label for logs. Distinguishes the several agents that
     # instantiate PIAgentBase directly (scope decider, thread agent, ...) —
     # without it they all log under the generic class name "PIAgentBase".
@@ -88,6 +90,8 @@ class PIRunResult:
     is_error: bool = False
     error_message: str = ""
     max_turns_reached: bool = False
+    tool_calls: int = 0
+    tool_cap_reached: bool = False
 
 
 def _extract_json_from_text(text: str) -> dict | None:
@@ -477,6 +481,8 @@ class PIAgentBase:
             "is_error": result.is_error,
             "error_message": result.error_message,
             "max_turns_reached": result.max_turns_reached,
+            "tool_calls": result.tool_calls,
+            "tool_cap_reached": result.tool_cap_reached,
         }
 
     def _subprocess_env(self, sandbox_active: bool) -> dict[str, str] | None:
@@ -818,6 +824,11 @@ class PIAgentBase:
     # wall seen in production. Raising max_turns only moves that wall.
     _WRAPUP_RESERVE = 3
 
+    _TOOL_CAP_STEER = (
+        "You have used all the tool calls you are allowed. Do not call any more tools: return "
+        "your final JSON response now, using only what you have already read."
+    )
+
     _WRAPUP_STEER = (
         "You have {remaining} turn(s) left before this session is cut off. "
         "Stop investigating now and return your final JSON response using only what "
@@ -1104,6 +1115,21 @@ Serialized payload:
                 call_id = event.get("toolCallId")
                 if call_id is not None:
                     pending_tools[call_id] = (tool, tool_file)
+                result.tool_calls += 1
+                cap = self.options.max_tool_calls
+                if cap is not None and result.tool_calls >= cap and not result.tool_cap_reached:
+                    result.tool_cap_reached = True
+                    logger.info(
+                        "%s: tool call %d reached the cap of %d — steering agent to answer",
+                        self.agent_name,
+                        result.tool_calls,
+                        cap,
+                    )
+                    assert proc.stdin is not None
+                    proc.stdin.write(
+                        self._make_command("steer", message=self._TOOL_CAP_STEER).encode("utf-8")
+                    )
+                    await proc.stdin.drain()
 
             elif etype == "tool_execution_end":
                 call_id = event.get("toolCallId")

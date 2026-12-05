@@ -90,6 +90,7 @@ class FileChange(BaseModel):
     deletions: int
     changes: int
     patch: str | None = None  # Unified diff patch
+    previous_filename: str | None = None  # Set when status is renamed
 
 
 class DiscussionComment(BaseModel):
