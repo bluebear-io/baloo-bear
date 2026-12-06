@@ -254,6 +254,7 @@ If the database is disabled, behavior is unchanged: env vars only.
 | `CODING_STANDARDS_UMBRELLA_REPO` | _(empty)_ | `owner/repo` whose rules and skills also apply to PRs in other repositories. Must be readable by the same GitHub App installation. |
 | `CODING_STANDARDS_MAX_CONCURRENCY` | `2` | Maximum concurrent judge calls per review. |
 | `CODING_STANDARDS_MAX_CHARS_PER_CALL` | `400000` | Maximum characters of numbered file content in one judge call; a skill's files are split across calls above it. |
+| `CODING_STANDARDS_MAX_TOOL_CALLS` | `5` | Read-only tool calls (read, grep, find, ls on the PR head) one judge call may make when a verdict needs a file the PR did not change; `0` disables tools. |
 
 ## Multi-Broker Deployment
 

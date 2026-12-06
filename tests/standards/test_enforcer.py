@@ -84,7 +84,16 @@ def github_client():
 def judge_calls(monkeypatch):
     calls = []
 
-    async def judge_skill(skill, content, files: list[JudgeFile], *, model, review_logger=None):
+    async def judge_skill(
+        skill,
+        content,
+        files: list[JudgeFile],
+        *,
+        model,
+        repo_root=None,
+        max_tool_calls=0,
+        review_logger=None,
+    ):
         calls.append((skill, content, [f.path for f in files]))
         violations = [
             Violation(
