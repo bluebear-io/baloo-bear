@@ -20,7 +20,7 @@ dependencies = [
     "cryptography>=50.0.0",
     "httpx>=0.24.0",
     "pyjwt==2.15.1",
-    "python-dotenv>=1.2.3",
+    "python-dotenv==1.2.4",
     "sqlalchemy[asyncio]>=2.0.54",
     "asyncpg>=0.29.0",
     "alembic==1.20.0",
