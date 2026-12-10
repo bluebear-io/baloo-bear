@@ -97,10 +97,11 @@ pi's provider token is `azure`. Authentication is by API key. Baloo passes these
 | `AZURE_OPENAI_RESOURCE_NAME` | ✅* | — | Alternative to the URL: builds `https://<resource>.openai.azure.com/openai/v1` |
 | `AZURE_OPENAI_DEPLOYMENT_NAME_MAP` | — | — | `model-id=deployment-name` pairs, comma-separated, for deployments not named after the model ID |
 | `AZURE_OPENAI_API_VERSION` | — | `v1` | Leave unset. Dated versions such as `2024-10-21` are rejected by the `v1` API pi calls |
+| `AZURE_FOUNDRY_MODELS` | — | — | Comma-separated Foundry deployment names outside pi's Azure catalog (e.g. `Kimi-K2.7-Code`). Baloo registers them with pi; their costs report `$0` |
 
 \* Set one of `AZURE_OPENAI_BASE_URL` or `AZURE_OPENAI_RESOURCE_NAME`.
 
-Short names resolve to `gpt-6-luna` / `gpt-6-sol` / `gpt-6-astra`. Dashboard costs are estimates at OpenAI list prices from pi's catalog.
+Short names resolve to `gpt-6-luna` / `gpt-6-sol` / `gpt-6-astra`. Dashboard costs are estimates at OpenAI list prices from pi's catalog; models registered through `AZURE_FOUNDRY_MODELS` report `$0`.
 
 ## OpenRouter
 

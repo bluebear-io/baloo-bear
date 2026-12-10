@@ -298,6 +298,7 @@ def _generated_agent_dir_ro_bind_args(env: dict[str, str] | None = None) -> list
     fails with ``Unknown provider "databricks"``, and OpenRouter — worse — runs
     on pi's built-in provider *without* the ZDR routing constraint.
     """
+    from baloo.agent.azure import AGENT_DIR_NAME as AZURE_DIR
     from baloo.agent.databricks import AGENT_DIR_NAME as DATABRICKS_DIR
     from baloo.agent.openrouter import AGENT_DIR_NAME as OPENROUTER_DIR
     from baloo.agent.pi_agent_dir import agent_dir_path
@@ -305,7 +306,7 @@ def _generated_agent_dir_ro_bind_args(env: dict[str, str] | None = None) -> list
     source = env if env is not None else os.environ
     home = source.get("HOME") or str(Path.home())
     args: list[str] = []
-    for name in (DATABRICKS_DIR, OPENROUTER_DIR):
+    for name in (DATABRICKS_DIR, OPENROUTER_DIR, AZURE_DIR):
         path = str(agent_dir_path(name, home))
         args.extend(["--ro-bind-try", path, path])
     return args

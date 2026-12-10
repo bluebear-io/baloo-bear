@@ -71,6 +71,13 @@ class Settings(BaseSettings):
             "Required when AGENT_PROVIDER=databricks; pair with a DATABRICKS_TOKEN PAT."
         ),
     )
+    azure_foundry_models: str = Field(
+        default="",
+        description=(
+            "Comma-separated Azure Foundry deployment names to register with pi, for models "
+            "not in pi's Azure catalog (e.g. Kimi-K2.7-Code). Used when AGENT_PROVIDER=azure."
+        ),
+    )
     openrouter_provider_order: str = Field(
         default="",
         description=(
