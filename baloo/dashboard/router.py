@@ -151,6 +151,7 @@ SETTING_CATEGORIES = {
         "coding_standards_umbrella_repo",
         "coding_standards_max_concurrency",
         "coding_standards_max_chars_per_call",
+        "coding_standards_max_tool_calls",
     },
 }
 

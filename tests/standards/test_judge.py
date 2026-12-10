@@ -88,6 +88,36 @@ def test_message_marks_changed_lines_of_every_file():
     assert "CHANGED RANGES: [[4, 5]]" in message
 
 
+def test_message_names_the_path_a_renamed_file_came_from():
+    renamed = JudgeFile(
+        path="cmd/bluebear/cli/run.go",
+        lines=["x"],
+        changed_ranges=[(1, 1)],
+        status="renamed",
+        previous_path="internal/core/cli/run.go",
+    )
+    message = build_message("go", "rule", [FILE, renamed])
+    assert 'FILE STATUS: renamed from "internal/core/cli/run.go"' in message
+    assert "FILE STATUS: modified" in message
+
+
+def test_message_shows_removed_lines_where_they_were():
+    file = JudgeFile(
+        path="svc/a.py",
+        lines=["def new_name():", "    return 1"],
+        changed_ranges=[(1, 1)],
+        removed={1: ["def old_name():"], 3: ["# trailing"]},
+    )
+    numbered = build_message("python", "Skill.", [file]).split("\n")
+    old, new, body, trailing = (
+        numbered.index("    -| [removed] def old_name():"),
+        numbered.index("   1+| def new_name():"),
+        numbered.index("   2| " + "    return 1"),
+        numbered.index("    -| [removed] # trailing"),
+    )
+    assert old < new < body < trailing
+
+
 def test_violation_on_changed_lines_is_kept_and_anchored_to_a_changed_line():
     [violation] = resolve_violations([_raw(start_line=2, end_line=6)], "python", [FILE])
     assert (violation.start_line, violation.end_line, violation.anchor_line) == (2, 6, 4)
@@ -131,17 +161,31 @@ async def test_judge_skill_returns_violations_and_cost():
         result = await judge_skill("python", "Never swallow exceptions.", [FILE], model="sonnet")
     run_query.assert_awaited_once()
     assert [v.file_path for v in result.violations] == ["svc/a.py"]
-    assert result.metadata == {"cost_usd": 0.02}
+    assert result.metadata == {"cost_usd": 0.02, "attempts": 1}
 
 
-async def test_unparseable_answer_fails_and_still_reports_its_cost():
+async def test_unparseable_answer_is_retried_once_then_fails_with_the_cost_of_both():
     with patch(
         "baloo.standards.judge._run_query",
         AsyncMock(return_value=(None, {"cost_usd": 0.01})),
-    ):
+    ) as run_query:
         with pytest.raises(JudgeError) as raised:
             await judge_skill("python", "rule", [FILE], model="sonnet")
-    assert raised.value.metadata == {"cost_usd": 0.01}
+    assert run_query.await_count == 2
+    assert raised.value.metadata == {"cost_usd": 0.02}
+
+
+async def test_failed_call_is_retried_and_the_retry_answer_is_used():
+    answer = _answer({"instruction_quote": "Never swallow.", "occurrences": [_occurrence()]})
+    with patch(
+        "baloo.standards.judge._run_query",
+        AsyncMock(
+            side_effect=[RuntimeError("PI process closed stdout"), (answer, {"cost_usd": 0.03})]
+        ),
+    ):
+        result = await judge_skill("python", "Never swallow exceptions.", [FILE], model="sonnet")
+    assert [v.file_path for v in result.violations] == ["svc/a.py"]
+    assert result.metadata == {"cost_usd": 0.03, "attempts": 2}
 
 
 async def test_judge_runs_without_tools_and_sends_the_skill_and_files():

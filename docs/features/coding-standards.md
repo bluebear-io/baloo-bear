@@ -12,8 +12,11 @@ tracking and FP verification.
 1. The repository maps file paths to skills in `.bluebear/skill_enforcement.json`.
 2. A skill is a markdown coding standard at `.agents/skills/<skill>/SKILL.md`.
 3. For each changed file, Baloo collects the skills whose rules match it.
-4. For each skill, one model call judges all of that skill's files. Changed lines are marked, and
-   only violations on, or caused by, changed lines are reported.
+4. For each skill, one model call judges all of that skill's files. Changed lines are marked and
+   removed lines are shown where they were, so a rename or a refactor is not mistaken for new
+   code. Only violations on, or caused by, changed lines are reported. When a verdict depends on
+   a file the pull request did not change, the judge may read the PR head with read-only tools,
+   up to `CODING_STANDARDS_MAX_TOOL_CALLS` calls (default 5; `0` turns tools off).
 5. A violation is suppressed by a comment next to the code that names the rule and gives a
    concrete reason, for example `# Never swallow exceptions is broken here, because ...`.
 
