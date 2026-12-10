@@ -90,6 +90,11 @@ def test_build_subprocess_env_drops_secrets_keeps_runtime(monkeypatch):
         "ANTHROPIC_API_KEY": "sk-keep",
         "GEMINI_API_KEY": "g-keep",
         "OPENAI_API_KEY": "oa-keep",
+        "AZURE_OPENAI_API_KEY": "az-keep",
+        "AZURE_OPENAI_BASE_URL": "https://res.services.ai.azure.com/openai/v1",
+        "AZURE_OPENAI_RESOURCE_NAME": "res",
+        "AZURE_OPENAI_API_VERSION": "v1",
+        "AZURE_OPENAI_DEPLOYMENT_NAME_MAP": "gpt-6-sol=review-sol",
         "AWS_ACCESS_KEY_ID": "AKIAKEEP",
         "AWS_SECRET_ACCESS_KEY": "secret-keep",
         "AWS_SESSION_TOKEN": "session-keep",
@@ -112,6 +117,14 @@ def test_build_subprocess_env_drops_secrets_keeps_runtime(monkeypatch):
     assert env["ANTHROPIC_API_KEY"] == "sk-keep"
     assert env["GEMINI_API_KEY"] == "g-keep"
     assert env["OPENAI_API_KEY"] == "oa-keep"
+    for name in (
+        "AZURE_OPENAI_API_KEY",
+        "AZURE_OPENAI_BASE_URL",
+        "AZURE_OPENAI_RESOURCE_NAME",
+        "AZURE_OPENAI_API_VERSION",
+        "AZURE_OPENAI_DEPLOYMENT_NAME_MAP",
+    ):
+        assert env[name] == base[name]
     assert env["AWS_ACCESS_KEY_ID"] == "AKIAKEEP"
     assert env["AWS_SECRET_ACCESS_KEY"] == "secret-keep"
     assert env["AWS_SESSION_TOKEN"] == "session-keep"

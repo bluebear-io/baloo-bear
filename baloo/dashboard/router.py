@@ -160,6 +160,7 @@ AGENT_PROVIDER_CHOICES = (
     ("amazon-bedrock", "Amazon Bedrock"),
     ("google", "Google Gemini"),
     ("openai", "OpenAI"),
+    ("azure", "Azure OpenAI (Foundry)"),
     ("databricks", "Databricks AI Gateway"),
     ("openrouter", "OpenRouter (ZDR endpoints only)"),
 )

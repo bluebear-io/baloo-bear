@@ -62,7 +62,7 @@ class TestProviderCredentialValidation:
 
     def test_other_providers_do_not_require_a_databricks_host(self):
         # The check must be provider-scoped; anthropic/bedrock have no host.
-        for provider in ("anthropic", "amazon-bedrock", "google", "openai"):
+        for provider in ("anthropic", "amazon-bedrock", "google", "openai", "azure"):
             assert Settings(agent_provider=provider, databricks_host="").agent_provider == provider
 
 

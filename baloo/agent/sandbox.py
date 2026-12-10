@@ -173,6 +173,13 @@ _ENV_ALLOWLIST = frozenset(
         "ANTHROPIC_API_KEY",
         "GEMINI_API_KEY",
         "OPENAI_API_KEY",
+        # Azure OpenAI / Foundry (pi provider token: azure). The key authenticates;
+        # the rest pick the endpoint, API version, and deployment names.
+        "AZURE_OPENAI_API_KEY",
+        "AZURE_OPENAI_BASE_URL",
+        "AZURE_OPENAI_RESOURCE_NAME",
+        "AZURE_OPENAI_API_VERSION",
+        "AZURE_OPENAI_DEPLOYMENT_NAME_MAP",
         # OpenRouter (pi provider token: openrouter). Routing config reaches pi
         # through PI_CODING_AGENT_DIR, allowlisted below.
         "OPENROUTER_API_KEY",

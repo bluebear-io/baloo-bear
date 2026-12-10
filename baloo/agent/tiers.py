@@ -104,6 +104,13 @@ PROVIDER_TIER_MODELS: dict[str, dict[str, str]] = {
         "standard": "gpt-6-sol",
         "premium": "gpt-6-astra",
     },
+    # Azure OpenAI / Foundry, built into pi. IDs are pi's catalog IDs; a
+    # deployment with another name is mapped by AZURE_OPENAI_DEPLOYMENT_NAME_MAP.
+    "azure": {
+        "economy": "gpt-6-luna",
+        "standard": "gpt-6-sol",
+        "premium": "gpt-6-astra",
+    },
     # Registered with PI via a generated models.json — see baloo/agent/databricks.py.
     DATABRICKS_PROVIDER: dict(DATABRICKS_TIER_MODELS),
     # Built into pi; Baloo only adds ZDR routing — see baloo/agent/openrouter.py.

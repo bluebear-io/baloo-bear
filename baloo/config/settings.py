@@ -61,7 +61,7 @@ class Settings(BaseSettings):
         default="anthropic",
         description=(
             "LLM provider for all agents "
-            "(anthropic, google, openai, amazon-bedrock, databricks, openrouter)"
+            "(anthropic, google, openai, azure, amazon-bedrock, databricks, openrouter)"
         ),
     )
     databricks_host: str = Field(
