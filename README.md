@@ -165,7 +165,7 @@ Settings are configured via environment variables; allowlisted agent knobs can a
 | `GITHUB_WEBHOOK_SECRET`       | —                         | Webhook signature secret                                                                 |
 | `ANTHROPIC_API_KEY`           | —                         | Anthropic API key                                                                        |
 | `GEMINI_API_KEY`              | —                         | Google Gemini API key (when using the Google provider)                                   |
-| `AGENT_PROVIDER`              | `anthropic`               | LLM provider for all agents: `anthropic`, `google`, `openai`, `amazon-bedrock`, `databricks` |
+| `AGENT_PROVIDER`              | `anthropic`               | LLM provider for all agents: `anthropic`, `google`, `openai`, `azure`, `amazon-bedrock`, `databricks`, `openrouter` |
 | `AGENT_MODEL`                 | `sonnet`                  | Model short name: `flash`, `haiku`, `sonnet`, `gemini-pro`, `opus`                       |
 | `REVIEW_AUTO_APPROVE`         | `false`                   | Auto-approve PRs with no blocking findings (opt-in)                                      |
 | `REVIEW_MIN_SEVERITY`         | `MEDIUM`                  | Minimum severity to post                                                                 |

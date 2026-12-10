@@ -90,6 +90,11 @@ def test_build_subprocess_env_drops_secrets_keeps_runtime(monkeypatch):
         "ANTHROPIC_API_KEY": "sk-keep",
         "GEMINI_API_KEY": "g-keep",
         "OPENAI_API_KEY": "oa-keep",
+        "AZURE_OPENAI_API_KEY": "az-keep",
+        "AZURE_OPENAI_BASE_URL": "https://res.services.ai.azure.com/openai/v1",
+        "AZURE_OPENAI_RESOURCE_NAME": "res",
+        "AZURE_OPENAI_API_VERSION": "v1",
+        "AZURE_OPENAI_DEPLOYMENT_NAME_MAP": "gpt-6-sol=review-sol",
         "AWS_ACCESS_KEY_ID": "AKIAKEEP",
         "AWS_SECRET_ACCESS_KEY": "secret-keep",
         "AWS_SESSION_TOKEN": "session-keep",
@@ -112,6 +117,14 @@ def test_build_subprocess_env_drops_secrets_keeps_runtime(monkeypatch):
     assert env["ANTHROPIC_API_KEY"] == "sk-keep"
     assert env["GEMINI_API_KEY"] == "g-keep"
     assert env["OPENAI_API_KEY"] == "oa-keep"
+    for name in (
+        "AZURE_OPENAI_API_KEY",
+        "AZURE_OPENAI_BASE_URL",
+        "AZURE_OPENAI_RESOURCE_NAME",
+        "AZURE_OPENAI_API_VERSION",
+        "AZURE_OPENAI_DEPLOYMENT_NAME_MAP",
+    ):
+        assert env[name] == base[name]
     assert env["AWS_ACCESS_KEY_ID"] == "AKIAKEEP"
     assert env["AWS_SECRET_ACCESS_KEY"] == "secret-keep"
     assert env["AWS_SESSION_TOKEN"] == "session-keep"
@@ -198,8 +211,9 @@ def test_generated_agent_dir_bind_args_bind_every_generated_dir():
     args = sandbox._generated_agent_dir_ro_bind_args({"HOME": "/home/baloo"})
     db = "/home/baloo/.baloo/pi-databricks"
     orr = "/home/baloo/.baloo/pi-openrouter"
+    az = "/home/baloo/.baloo/pi-azure"
     # --ro-bind-try, so each is a harmless no-op for every other provider.
-    assert args == ["--ro-bind-try", db, db, "--ro-bind-try", orr, orr]
+    assert args == ["--ro-bind-try", db, db, "--ro-bind-try", orr, orr, "--ro-bind-try", az, az]
 
 
 def test_generated_agent_dir_bind_args_fall_back_to_path_home(monkeypatch):
@@ -213,6 +227,7 @@ def test_generated_agent_dir_bind_args_fall_back_to_path_home(monkeypatch):
     args = sandbox._generated_agent_dir_ro_bind_args({})
     assert "/home/frompasswd/.baloo/pi-databricks" in args
     assert "/home/frompasswd/.baloo/pi-openrouter" in args
+    assert "/home/frompasswd/.baloo/pi-azure" in args
 
 
 def test_generated_agent_dir_bind_matches_where_openrouter_writes(tmp_path):
@@ -265,3 +280,15 @@ def test_build_subprocess_env_keeps_openrouter_credentials():
     assert env["OPENROUTER_API_KEY"] == "sk-or-keep"
     assert env["PI_CODING_AGENT_DIR"] == "/home/baloo/.baloo/pi-openrouter"
     assert "GITHUB_PRIVATE_KEY" not in env
+
+
+def test_generated_agent_dir_bind_matches_where_azure_writes(tmp_path):
+    # The bind and the writer must agree, or pi rejects the Foundry deployment.
+    from baloo.agent import azure
+
+    written = azure.ensure_agent_dir(
+        base_dir=tmp_path,
+        deployments=["Kimi-K2.7-Code"],
+        env={"AZURE_OPENAI_BASE_URL": "https://res.cognitiveservices.azure.com/"},
+    )
+    assert str(written) in sandbox._generated_agent_dir_ro_bind_args({"HOME": str(tmp_path)})

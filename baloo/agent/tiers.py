@@ -7,6 +7,7 @@ make the other import it back. One definition, both sides read it.
 
 from __future__ import annotations
 
+from baloo.agent.azure import AZURE_PROVIDER, AZURE_TIER_MODELS
 from baloo.agent.databricks import DATABRICKS_PROVIDER, DATABRICKS_TIER_MODELS
 from baloo.agent.openrouter import OPENROUTER_PROVIDER, OPENROUTER_TIER_MODELS
 
@@ -104,6 +105,8 @@ PROVIDER_TIER_MODELS: dict[str, dict[str, str]] = {
         "standard": "gpt-6-sol",
         "premium": "gpt-6-astra",
     },
+    # Built into pi; Baloo only registers extra Foundry deployments — see baloo/agent/azure.py.
+    AZURE_PROVIDER: dict(AZURE_TIER_MODELS),
     # Registered with PI via a generated models.json — see baloo/agent/databricks.py.
     DATABRICKS_PROVIDER: dict(DATABRICKS_TIER_MODELS),
     # Built into pi; Baloo only adds ZDR routing — see baloo/agent/openrouter.py.

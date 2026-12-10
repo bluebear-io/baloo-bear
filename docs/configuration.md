@@ -19,8 +19,9 @@ All Baloo settings are environment variables by default. Set them in `.env`, pas
 | `GEMINI_API_KEY` | — | — | Google Gemini API key (when using the Google provider) |
 | `OPENAI_API_KEY` | — | — | OpenAI API key (when using pi's `openai` provider) |
 | `OPENROUTER_API_KEY` | — | — | OpenRouter API key (when `AGENT_PROVIDER=openrouter`) |
+| `AZURE_OPENAI_API_KEY` | — | — | Azure OpenAI / Foundry API key (when `AGENT_PROVIDER=azure`) |
 
-\* Required for the default Anthropic provider. Not required when `AGENT_PROVIDER=amazon-bedrock` (use AWS credentials instead) `AGENT_PROVIDER=databricks` (use `DATABRICKS_TOKEN`), or `AGENT_PROVIDER=openrouter` (use `OPENROUTER_API_KEY`).
+\* Required for the default Anthropic provider. Not required when `AGENT_PROVIDER=amazon-bedrock` (use AWS credentials instead) `AGENT_PROVIDER=databricks` (use `DATABRICKS_TOKEN`), `AGENT_PROVIDER=openrouter` (use `OPENROUTER_API_KEY`), or `AGENT_PROVIDER=azure` (use `AZURE_OPENAI_API_KEY`).
 
 ## Amazon Bedrock
 
@@ -83,6 +84,25 @@ DATABRICKS_TOKEN=dapi...
 
 Short names resolve to Unity Catalog model services (`system.ai.claude-*`). **Cost reporting is `$0` for this provider** — see [Databricks Setup](features/databricks.md#cost-reporting).
 
+## Azure OpenAI (Foundry)
+
+For a step-by-step setup guide (deployments, endpoint formats, troubleshooting) see [Azure OpenAI Setup](features/azure.md).
+
+pi's provider token is `azure`. Authentication is by API key. Baloo passes these variables through to the sandboxed pi subprocess; they are environment-only.
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `AZURE_OPENAI_API_KEY` | ✅ | — | Resource API key |
+| `AZURE_OPENAI_BASE_URL` | ✅* | — | Resource endpoint, e.g. `https://<resource>.cognitiveservices.azure.com/` (pi appends `/openai/v1`) |
+| `AZURE_OPENAI_RESOURCE_NAME` | ✅* | — | Alternative to the URL: builds `https://<resource>.openai.azure.com/openai/v1` |
+| `AZURE_OPENAI_DEPLOYMENT_NAME_MAP` | — | — | `model-id=deployment-name` pairs, comma-separated, for deployments not named after the model ID |
+| `AZURE_OPENAI_API_VERSION` | — | `v1` | Leave unset. Dated versions such as `2024-10-21` are rejected by the `v1` API pi calls |
+| `AZURE_FOUNDRY_MODELS` | — | — | Comma-separated Foundry deployment names outside pi's Azure catalog (e.g. `Kimi-K2.7-Code`). Baloo registers them with pi; their costs report `$0` |
+
+\* Set one of `AZURE_OPENAI_BASE_URL` or `AZURE_OPENAI_RESOURCE_NAME`.
+
+Short names resolve to `gpt-6-luna` / `gpt-6-sol` / `gpt-6-astra`. Dashboard costs are estimates at OpenAI list prices from pi's catalog; models registered through `AZURE_FOUNDRY_MODELS` report `$0`.
+
 ## OpenRouter
 
 For a step-by-step setup guide (ZDR enforcement, provider pinning, cost reporting) see [OpenRouter Setup](features/openrouter.md).
@@ -125,7 +145,7 @@ Short names resolve to `z-ai/glm-5.3-flash` / `z-ai/glm-5.3` / `moonshotai/kimi-
 
 | Variable | Default | Description |
 |---|---|---|
-| `AGENT_PROVIDER` | `anthropic` | LLM provider for **all** agents: `anthropic`, `google`, `openai`, `amazon-bedrock`, `databricks`, `openrouter` |
+| `AGENT_PROVIDER` | `anthropic` | LLM provider for **all** agents: `anthropic`, `google`, `openai`, `azure`, `amazon-bedrock`, `databricks`, `openrouter` |
 | `AGENT_MODEL` | `sonnet` | Primary model: tier short name (`sonnet`, `haiku`, …) or `provider/model` / bare model ID. See [Models](features/models.md) |
 | `PI_BINARY_PATH` | `pi` | Path to PI binary |
 | `PI_THINKING_LEVEL` | `medium` | PI thinking level: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. The top two are clamped to what the selected model supports |
