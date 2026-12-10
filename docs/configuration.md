@@ -8,7 +8,7 @@ All Baloo settings are environment variables by default. Set them in `.env`, pas
 |---|---|---|---|
 | `GITHUB_APP_ID` | ✅ | — | Numeric GitHub App ID (not the Client ID) |
 | `GITHUB_PRIVATE_KEY` | ✅ | — | Path to `.pem` file (e.g., `.secrets/app.pem`) or inline PEM contents |
-| `GITHUB_WEBHOOK_SECRET` | ✅ | — | Webhook signature verification secret |
+| `GITHUB_WEBHOOK_SECRET` | ✅ | — | Webhook signature verification secret. The server refuses to start without it unless `WEBHOOK_PRE_VERIFIED=true` |
 | `WEBHOOK_PRE_VERIFIED` | — | `false` | Skip webhook signature verification (set `true` when behind trusted proxy) |
 
 ## LLM API Keys
