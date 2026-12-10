@@ -47,9 +47,10 @@ ANTHROPIC_PRICING: dict[str, ModelPricing] = {
         long_prompt_threshold=100_000,
         long_prompt=ModelPricing(0.50, 2.50, 0.625, 0.05),
     ),
-    "claude-sonnet-5": ModelPricing(2.0, 10.0, 2.50, 0.20),
+    "claude-sonnet-5-5": ModelPricing(2.0, 10.0, 2.50, 0.10),
     "claude-opus-5-5": ModelPricing(4.0, 20.0, 5.00, 0.20),
     # Earlier models, kept so reviews pinned to them by AGENT_MODEL stay priced.
+    "claude-sonnet-5": ModelPricing(2.0, 10.0, 2.50, 0.20),
     "claude-haiku-4-5-20251001": ModelPricing(1.0, 5.0, 1.25, 0.10),
     "claude-sonnet-4-6": ModelPricing(3.0, 15.0, 3.75, 0.30),
     "claude-opus-4-6": ModelPricing(5.0, 25.0, 6.25, 0.50),

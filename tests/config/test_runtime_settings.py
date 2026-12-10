@@ -254,7 +254,7 @@ def test_fidelity_agent_uses_get_agent_options(monkeypatch):
     rs._cache_loaded_at = 10**12
 
     agent = FidelityAgent()
-    assert agent.options.model == "claude-sonnet-5"
+    assert agent.options.model == "claude-sonnet-5-5"
     assert "fidelity" in agent.options.system_prompt.lower() or agent.options.system_prompt
 
 

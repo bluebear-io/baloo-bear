@@ -18,14 +18,14 @@ Resolved model IDs depend on `AGENT_PROVIDER`:
 
 | Provider | Economy | Standard | Premium |
 |---|---|---|---|
-| `anthropic` | `claude-haiku-5-5` | `claude-sonnet-5` | `claude-opus-5-5` |
+| `anthropic` | `claude-haiku-5-5` | `claude-sonnet-5-5` | `claude-opus-5-5` |
 | `google` | `gemini-3.5-flash-lite` | `gemini-3.8-flash` | `gemini-3.1-pro-preview` |
 | `amazon-bedrock` | `us.anthropic.claude-haiku-4-5-20251001-v1:0` | `us.anthropic.claude-sonnet-5` | `us.anthropic.claude-opus-5-5` |
 | `openai` | `gpt-6-luna` | `gpt-6-sol` | `gpt-6-astra` |
 | `databricks` | `system.ai.claude-haiku-4-5` | `system.ai.claude-sonnet-4-6` | `system.ai.claude-opus-4-6` |
 | `openrouter` | `z-ai/glm-5.3-flash` | `z-ai/glm-5.3` | `moonshotai/kimi-k2.7-code` |
 
-The Anthropic economy tier is Haiku 5.5, billed at a higher rate for requests whose prompt exceeds 100K tokens. The Bedrock and Databricks economy tiers stay on Haiku 4.5. Other Claude models can be selected with bare model IDs or `provider/model` strings.
+The Anthropic economy tier is Haiku 5.5, billed at a higher rate for requests whose prompt exceeds 100K tokens. The standard tier is Sonnet 5.5, priced like Sonnet 5 except that cache reads cost half; `claude-sonnet-5` still works as a bare model ID. The Bedrock and Databricks economy tiers stay on Haiku 4.5. Other Claude models can be selected with bare model IDs or `provider/model` strings.
 
 ## Choosing a Model
 
@@ -145,6 +145,8 @@ PI_THINKING_LEVEL=medium  # off, minimal, low, medium, high, xhigh, max
 ```
 
 Higher thinking = better analysis but slower and more expensive. `medium` is the default and recommended for most use cases.
+
+Some models cannot turn thinking off: Sonnet 5.5, Opus 5.5, and Fable 5.x on the Anthropic API, and Fable 5.x on Bedrock. pi would answer `off` on them with its fallback effort, `high`, so Baloo sends `low` instead. This applies to Baloo's internal `off` calls (JSON repair, the smoke test, the coding standards judge) as well as `PI_THINKING_LEVEL=off`.
 
 ## Cost Estimates
 
