@@ -103,6 +103,11 @@ async def _run_review_command(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan: initialize and tear down database."""
+    if not settings.webhook_pre_verified and not settings.github_webhook_secret:
+        raise RuntimeError(
+            "GITHUB_WEBHOOK_SECRET is not set. Set it to the GitHub App's webhook secret, "
+            "or set WEBHOOK_PRE_VERIFIED=true only behind a proxy that verifies signatures."
+        )
     if settings.database_enabled and settings.database_url:
         logger.info("Database enabled, initializing...")
         await init_db(settings.database_url)
