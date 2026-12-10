@@ -27,6 +27,7 @@ from baloo.agent.tiers import (
     AGENT_MAX_TURNS,
     PROVIDER_TIER_MODELS,
     RETRY_TURN_BUDGET,
+    effective_thinking_level,
 )
 from baloo.config.runtime_settings import resolve_setting
 from baloo.config.settings import Settings, get_settings
@@ -1190,7 +1191,18 @@ Serialized payload:
                     return event
 
         # 1. Set thinking level
-        await send(self._make_command("set_thinking_level", level=self.options.thinking_level))
+        level = effective_thinking_level(
+            self.options.provider, self.options.model, self.options.thinking_level
+        )
+        if level != self.options.thinking_level:
+            logger.info(
+                "%s: thinking %r is unsupported on %s; sending %r",
+                self.agent_name,
+                self.options.thinking_level,
+                self.options.model,
+                level,
+            )
+        await send(self._make_command("set_thinking_level", level=level))
         await wait_response("set_thinking_level")
 
         # 2. Send the prompt

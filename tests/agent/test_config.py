@@ -20,7 +20,7 @@ class TestGetAgentOptions:
 
     def test_get_options_with_sonnet_short_name(self):
         options = get_agent_options("sonnet")
-        assert options.model == "claude-sonnet-5"
+        assert options.model == "claude-sonnet-5-5"
         assert options.provider == "anthropic"
         assert options.max_turns == AGENT_MAX_TURNS
 
@@ -132,7 +132,7 @@ def test_standard_alias_resolves_to_sonnet():
     from baloo.agent.config import get_agent_options
 
     opts = get_agent_options("standard")
-    assert opts.model == "claude-sonnet-5"
+    assert opts.model == "claude-sonnet-5-5"
     assert opts.provider == "anthropic"
     assert opts.max_turns == AGENT_MAX_TURNS
 

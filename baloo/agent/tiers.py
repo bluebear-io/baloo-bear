@@ -84,7 +84,8 @@ PROVIDER_TIER_MODELS: dict[str, dict[str, str]] = {
     "anthropic": {
         # Needs pi >= 1.3.0: earlier versions lack the model or ignore thinking "off".
         "economy": "claude-haiku-5-5",
-        "standard": "claude-sonnet-5",
+        # Same price as Sonnet 5 with half-price cache reads, which dominate reviews.
+        "standard": "claude-sonnet-5-5",
         "premium": "claude-opus-5-5",
     },
     "google": {
@@ -109,3 +110,35 @@ PROVIDER_TIER_MODELS: dict[str, dict[str, str]] = {
     # Built into pi; Baloo only adds ZDR routing — see baloo/agent/openrouter.py.
     OPENROUTER_PROVIDER: dict(OPENROUTER_TIER_MODELS),
 }
+
+
+# Models on which pi cannot turn thinking off: their catalog entry maps "off" to
+# no effort, and pi then enables adaptive thinking at its fallback effort,
+# "high" (pi 1.5.2 anthropic-messages.js). Baloo uses "off" for its cheapest
+# calls (JSON repair, smoke test, the standards judge), so on these models it
+# would silently buy the most expensive effort. The catalog guard in
+# tests/agent/test_tiers.py keeps this list in step with the pinned pi.
+THINKING_OFF_UNSUPPORTED: dict[str, frozenset[str]] = {
+    "anthropic": frozenset(
+        {
+            "claude-fable-5",
+            "claude-fable-5-1",
+            "claude-fable-5-2",
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+        }
+    ),
+    # Bedrock IDs carry a region/inference-profile prefix; matched on the part
+    # after "anthropic.".
+    "amazon-bedrock": frozenset({"claude-fable-5", "claude-fable-5-1", "claude-fable-5-2"}),
+}
+
+
+def effective_thinking_level(provider: str, model: str, level: str) -> str:
+    """Return the thinking level to send pi, using "low" where "off" means "high"."""
+    if level != "off":
+        return level
+    base = model.rsplit("anthropic.", 1)[-1] if provider == "amazon-bedrock" else model
+    if base in THINKING_OFF_UNSUPPORTED.get(provider, frozenset()):
+        return "low"
+    return level
