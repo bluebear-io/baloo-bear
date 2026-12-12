@@ -175,6 +175,15 @@ async def test_a_verdict_is_posted_on_the_file_of_the_candidate_it_answers():
     assert [(v.file_path, v.start_line) for v in result.violations] == [(FILE.path, 4)]
 
 
+async def test_a_candidate_left_without_a_verdict_fails_the_call():
+    run_query = AsyncMock(
+        side_effect=[_candidates(_candidate(), _candidate(start_line=8)), _verdicts(_verdict())]
+    )
+    with patch("baloo.standards.judge._run_query", run_query):
+        with pytest.raises(JudgeError, match="no verdict for candidates 2"):
+            await judge_skill("python", "Never swallow exceptions.", [FILE], model="haiku")
+
+
 async def test_no_candidates_means_no_verdicts_call_and_no_violations():
     run_query = AsyncMock(side_effect=[_candidates()])
     with patch("baloo.standards.judge._run_query", run_query):

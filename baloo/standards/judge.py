@@ -191,6 +191,12 @@ async def judge_skill(
     # Each verdict answers one candidate, so it keeps that candidate's file; the verdict may only
     # correct the lines within it.
     file_of = {c["id"]: c["file_path"] for c in candidates}
+    # submit_verdicts rejects such a list, so reaching this means the extension did not check it.
+    unjudged = sorted(set(file_of) - {v.get("id") for v in raw if isinstance(v, dict)})
+    if unjudged:
+        raise JudgeError(
+            f"no verdict for candidates {', '.join(map(str, unjudged))} of {len(candidates)}", spent
+        )
     raw = [
         (
             {**v, "file_path": file_of[v["id"]]}
