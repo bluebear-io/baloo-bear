@@ -185,6 +185,8 @@ async def judge_skill(
         repo_root,
         tools,
         verdict_list,
+        # The extension rejects a submit_verdicts call that leaves a candidate out.
+        {"BALOO_JUDGE_CANDIDATE_COUNT": str(len(candidates))},
     )
     unjudged = len(
         {c["id"] for c in candidates} - {v.get("id") for v in raw if isinstance(v, dict)}
@@ -212,6 +214,11 @@ async def judge_skill(
     return JudgeCallResult(violations=violations, metadata={**spent, "candidates": len(candidates)})
 
 
+_JUDGE_TOOLS_EXTENSION = (
+    Path(__file__).resolve().parent.parent.parent / "extensions" / "baloo-judge-tools.ts"
+)
+
+
 @dataclass(frozen=True)
 class _Query:
     model: str
@@ -229,11 +236,19 @@ async def _stage(
     repo_root: Path | None,
     max_tool_calls: int,
     parse: Callable[[Any], list[Any]],
+    extra_env: dict[str, str] | None = None,
 ) -> tuple[list[Any], dict[str, Any]]:
+    submit_tool = f"submit_{stage}"
     for attempt in range(1, _ATTEMPTS + 1):
         try:
             answer, metadata = await _run_query(
-                message, system_prompt, query, repo_root, max_tool_calls
+                message,
+                system_prompt,
+                query,
+                repo_root,
+                max_tool_calls,
+                submit_tool,
+                extra_env or {},
             )
             spent = _sum_usage(spent, {**metadata, "attempts": 1})
             return parse(answer), spent
@@ -267,10 +282,16 @@ async def _run_query(
     query: _Query,
     repo_root: Path | None,
     max_tool_calls: int,
+    submit_tool: str,
+    extra_env: dict[str, str],
 ) -> tuple[Any, dict[str, Any]]:
     options = get_agent_options(model=query.model, thinking_level=query.thinking_level)
     options.system_prompt = system_prompt
     options.no_context_files = True
+    options.extensions = (str(_JUDGE_TOOLS_EXTENSION),)
+    options.extension_tools = (submit_tool,)
+    options.submit_tool = submit_tool
+    options.extra_env = extra_env
     if max_tool_calls > 0:
         options.system_prompt += judge_tools_prompt(max_tool_calls)
         options.cwd = str(repo_root)
@@ -280,7 +301,8 @@ async def _run_query(
         options.max_turns = max_tool_calls + RETRY_TURN_BUDGET + 1
     else:
         options.no_tools = True
-        options.max_turns = RETRY_TURN_BUDGET
+        # A rejected submit call is answered by the tool, and the model calls it again.
+        options.max_turns = RETRY_TURN_BUDGET + 1
     options.name = "CodingStandardsJudge"
     return await PIAgentBase(options).run_query(prompt, review_logger=query.review_logger)
 

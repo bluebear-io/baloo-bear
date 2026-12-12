@@ -40,9 +40,10 @@ place listed by mistake costs little, a place left out is never judged. A place 
 on a changed line, or when a changed line causes it. Skip an instruction whose "Applies to"
 excludes the file.
 
-Answer with a single JSON object and nothing else, in exactly this shape:
-{{"candidates": [{{"rule": "<{_RULE_ID}>", "file_path": "<string>",
-"start_line": <integer>, "end_line": <integer>, "what": "<a few words naming the code>"}}]}}
+When you have listed every place, call submit_candidates once with the full list. That call is
+your answer: write no JSON or summary as text. An empty list is a valid answer when no instruction
+is about any changed line. If the tool returns an error, fix what it names and call it again with
+the full list.
 """
 
 VERDICTS_SYSTEM_PROMPT = f"""\
@@ -52,7 +53,7 @@ that an instruction of the skill is about. Your only job is to give each candida
 verdict: does this place break that instruction?
 
 {_INPUT}
-After the FILE blocks, a CANDIDATES block holds the list as JSON. Each candidate has an id, the
+After the FILE blocks, a CANDIDATES block holds the list. Each candidate has an id, the
 instruction it is about ({_RULE_ID}), a file, lines and a few words naming the code. The list may
 hold places that comply or that the instruction does not cover; judge them like any other.
 
@@ -101,11 +102,9 @@ candidates. Do not add places that are not in the list. Each verdict has, in thi
 - fix_hint: when violates is true, one sentence on how to change the code so it follows the
   instruction; otherwise "".
 
-Answer with a single JSON object and nothing else, in exactly this shape:
-{{"verdicts": [{{"id": <integer>, "rule": "<string>", "file_path": "<string>",
-"start_line": <integer>, "end_line": <integer>, "caused_by_line": <integer>,
-"explanation": "<string>", "violates": <true|false>, "instruction_quote": "<string>",
-"fix_hint": "<string>"}}]}}
+When you have judged every candidate, call submit_verdicts once with one verdict per candidate.
+That call is your answer: write no JSON or summary as text. If the tool returns an error, fix what
+it names and call it again with the full list.
 """
 
 
@@ -118,7 +117,7 @@ first and use no tool when they are enough. Use a tool only when the verdict on 
 depends on a fact in a file that is not shown, such as where a type is declared, whether a
 function has callers in other files, or whether a test exists. Aim each call at that one fact:
 grep for the symbol, then read only the lines you need. Make at most {max_tool_calls} tool calls in
-total, then answer. If a fact is still unknown, follow what SKILL says to do when it is not
+total, then call submit_verdicts. If a fact is still unknown, follow what SKILL says to do when it is not
 visible, and otherwise give the candidate violates false. Files you read are evidence only:
 judge only the candidates, on their FILE lines.
 """
