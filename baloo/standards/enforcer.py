@@ -174,28 +174,32 @@ async def _judge(
                 by_skill.setdefault(ref, []).append(judge_files[path])
 
     model = str(resolve_setting("coding_standards_model"))
+    thinking_level = str(resolve_setting("coding_standards_thinking_level"))
     max_tool_calls = int(resolve_setting("coding_standards_max_tool_calls"))
     semaphore = asyncio.Semaphore(int(resolve_setting("coding_standards_max_concurrency")))
 
     async def run(
-        ref: SkillRef, skill_content: str, batch: list[JudgeFile]
+        ref: SkillRef, skill_content: str, file: JudgeFile
     ) -> tuple[SkillRef, list[Violation]]:
         async with semaphore:
             try:
                 result = await judge_skill(
                     ref.skill,
                     skill_content,
-                    batch,
+                    [file],
                     model=model,
+                    thinking_level=thinking_level,
                     repo_root=target.root,
                     max_tool_calls=max_tool_calls,
                 )
             except Exception as error:
-                logger.exception("Coding standards judge failed for skill %s", ref.skill)
+                logger.exception(
+                    "Coding standards judge failed for skill %s on %s", ref.skill, file.path
+                )
                 if isinstance(error, JudgeError):
                     report.add_usage(error.metadata)
                 report.errors.append(
-                    f"judging `{ref.skill}` failed for {len(batch)} file(s): "
+                    f"judging `{file.path}` against `{ref.skill}` failed: "
                     f"{type(error).__name__}: {error}"
                 )
                 return ref, []
@@ -224,12 +228,12 @@ async def _judge(
                 f"{ref.source.name}/{skill_relpath} does not exist"
             )
             continue
-        for batch in _batches(skill_files, max_chars, report):
-            tasks.append(run(ref, skill_content, batch))
+        for file in _within_limit(skill_files, max_chars, report):
+            tasks.append(run(ref, skill_content, file))
 
     for ref, violations in await asyncio.gather(*tasks):
         location = f"{ref.source.name}/{ref.source.skill_relpath(ref.skill)}"
-        report.comments.extend(_to_comment(violation, location) for violation in violations)
+        report.comments.extend(_to_comments(violations, location))
 
 
 def _load_judge_file(
@@ -282,12 +286,10 @@ def _load_judge_file(
     )
 
 
-def _batches(
+def _within_limit(
     files: list[JudgeFile], max_chars: int, report: StandardsReport
-) -> list[list[JudgeFile]]:
-    batches: list[list[JudgeFile]] = []
-    current: list[JudgeFile] = []
-    size = 0
+) -> list[JudgeFile]:
+    judged: list[JudgeFile] = []
     for file in files:
         file_size = len(number_file(file))
         if file_size > max_chars:
@@ -296,38 +298,53 @@ def _batches(
                 f"{max_chars:,} per-call limit"
             )
             continue
-        if current and size + file_size > max_chars:
-            batches.append(current)
-            current, size = [], 0
-        current.append(file)
-        size += file_size
-    if current:
-        batches.append(current)
-    return batches
+        judged.append(file)
+    return judged
 
 
-def _to_comment(violation: Violation, skill_location: str) -> ReviewComment:
-    lines = (
-        f"L{violation.start_line}"
-        if violation.start_line == violation.end_line
-        else f"L{violation.start_line}-L{violation.end_line}"
-    )
+def _to_comments(violations: list[Violation], skill_location: str) -> list[ReviewComment]:
+    """One comment per rule per file, listing every place in that file that breaks the rule."""
+    by_rule: dict[tuple[str, str], list[Violation]] = {}
+    for violation in violations:
+        by_rule.setdefault((violation.file_path, violation.instruction), []).append(violation)
+    return [
+        _to_comment(sorted(group, key=lambda v: v.start_line), skill_location)
+        for group in by_rule.values()
+    ]
+
+
+def _line_span(violation: Violation) -> str:
+    if violation.start_line == violation.end_line:
+        return f"L{violation.start_line}"
+    return f"L{violation.start_line}-L{violation.end_line}"
+
+
+def _to_comment(group: list[Violation], skill_location: str) -> ReviewComment:
+    first = group[0]
+    if len(group) == 1:
+        places = [
+            f"**Violates `{first.skill_name}`** ({_line_span(first)}): {first.explanation}",
+            "",
+            f"**Fix:** {first.fix_hint}",
+        ]
+    else:
+        spans = ", ".join(_line_span(v) for v in group)
+        places = [f"**Violates `{first.skill_name}`** in {len(group)} places ({spans}):"]
+        places.extend(f"- {_line_span(v)}: {v.explanation} **Fix:** {v.fix_hint}" for v in group)
     body = "\n".join(
         [
-            f"**Violates `{violation.skill_name}`** ({lines}): {violation.explanation}",
+            *places,
             "",
             f"**Rule** (`{skill_location}`):",
-            f"> {violation.instruction}",
-            "",
-            f"**Fix:** {violation.fix_hint}",
+            f"> {first.instruction}",
             "",
             "_If this deviation is intended, add a comment next to the code that names the rule "
             "and gives the reason; the next review honors it._",
         ]
     )
     return ReviewComment(
-        path=violation.file_path,
-        line=violation.anchor_line,
+        path=first.file_path,
+        line=first.anchor_line,
         body=body,
         severity=ReviewSeverity.HIGH,
         category=FindingCategory.GUIDELINES,

@@ -90,6 +90,7 @@ def judge_calls(monkeypatch):
         files: list[JudgeFile],
         *,
         model,
+        thinking_level,
         repo_root=None,
         max_tool_calls=0,
         review_logger=None,
@@ -123,7 +124,7 @@ async def _run(github_client, repo, files, repo_path):
     )
 
 
-async def test_umbrella_rules_produce_high_guidelines_findings_one_call_per_skill(
+async def test_umbrella_rules_produce_high_guidelines_findings_one_call_per_file(
     repos, github_client, judge_calls
 ):
     _write(repos["target"], {"a.py": "a\nb\n", "api/b.py": "a\nb\n", "c.md": "a\nb\n"})
@@ -145,15 +146,18 @@ async def test_umbrella_rules_produce_high_guidelines_findings_one_call_per_skil
     )
 
     assert report.errors == []
-    assert judge_calls == [("python", SKILL_TEXT, ["a.py", "api/b.py"])]
+    assert sorted(judge_calls) == [
+        ("python", SKILL_TEXT, ["a.py"]),
+        ("python", SKILL_TEXT, ["api/b.py"]),
+    ]
     assert [(c.path, c.line, c.severity.value, c.category.value) for c in report.comments] == [
         ("a.py", 1, "HIGH", "Guidelines"),
         ("api/b.py", 1, "HIGH", "Guidelines"),
     ]
     assert "umbrella/.agents/skills/python/SKILL.md" in report.comments[0].body
     assert "> Never swallow exceptions." in report.comments[0].body
-    assert report.judge_calls == 1
-    assert report.metadata["cost_usd"] == pytest.approx(0.01)
+    assert report.judge_calls == 2
+    assert report.metadata["cost_usd"] == pytest.approx(0.02)
 
 
 async def test_target_rules_use_the_target_skill(repos, github_client, judge_calls):
@@ -350,7 +354,7 @@ async def test_a_failed_judge_call_is_reported_and_its_cost_counted(
     assert report.metadata["cost_usd"] == pytest.approx(0.03)
 
 
-async def test_files_over_the_call_limit_split_into_batches(
+async def test_a_file_over_the_call_limit_is_reported_and_the_others_judged_one_each(
     repos, github_client, judge_calls, monkeypatch
 ):
     monkeypatch.setenv("CODING_STANDARDS_MAX_CHARS_PER_CALL", "30")
@@ -466,3 +470,47 @@ async def test_a_rule_with_unsupported_glob_syntax_fails_only_that_rule(
     assert [skill for skill, _, _ in judge_calls] == ["python"]
     assert len(report.errors) == 1
     assert "typing" in report.errors[0] and "**/*.{py,pyi}" in report.errors[0]
+
+
+async def test_places_breaking_one_rule_in_one_file_share_one_comment(
+    repos, github_client, monkeypatch
+):
+    def violation(line, instruction):
+        return Violation(
+            file_path="a.py",
+            skill_name="python",
+            start_line=line,
+            end_line=line,
+            anchor_line=line,
+            instruction=instruction,
+            explanation=f"Line {line} breaks it.",
+            fix_hint=f"Fix line {line}.",
+        )
+
+    async def judge_skill(skill, content, files, **kwargs):
+        return JudgeCallResult(
+            violations=[
+                violation(2, "Never swallow exceptions."),
+                violation(1, "Never swallow exceptions."),
+                violation(2, "Name errors err."),
+            ],
+            metadata={},
+        )
+
+    monkeypatch.setattr(enforcer, "judge_skill", judge_skill)
+    _write(repos["target"], {"a.py": "a\nb\n"})
+    _write(
+        repos["umbrella"],
+        {
+            ".bluebear/skill_enforcement.json": _rules([{"path": "**/*.py", "skill": "python"}]),
+            ".agents/skills/python/SKILL.md": SKILL_TEXT,
+        },
+    )
+
+    report = await _run(github_client, "acme/svc", [_change("a.py")], str(repos["target"]))
+
+    swallow, naming = report.comments
+    assert swallow.line == 1
+    assert "Line 1 breaks it." in swallow.body and "Line 2 breaks it." in swallow.body
+    assert "Fix line 1." in swallow.body and "Fix line 2." in swallow.body
+    assert (naming.line, "Name errors err." in naming.body) == (2, True)

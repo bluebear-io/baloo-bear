@@ -35,6 +35,7 @@ MUTABLE_KEYS = frozenset(
         "thread_agent_model",
         "documentation_drift_model",
         "coding_standards_model",
+        "coding_standards_thinking_level",
         # Feature toggles
         "review_auto_approve",
         "review_use_checks_api",
@@ -148,6 +149,9 @@ def coerce_setting_value(key: str, raw: str) -> Any:
 ALLOWED_VALUES: dict[str, frozenset[str]] = {
     "review_min_severity": frozenset({"LOW", "MEDIUM", "HIGH", "CRITICAL"}),
     "pi_thinking_level": frozenset({"off", "minimal", "low", "medium", "high", "xhigh", "max"}),
+    "coding_standards_thinking_level": frozenset(
+        {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
+    ),
 }
 
 #: Prefix is interpolated into a regex in fidelity/ticket_extractor.py, so it is

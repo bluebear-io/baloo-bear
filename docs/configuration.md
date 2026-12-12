@@ -188,7 +188,7 @@ When `DATABASE_ENABLED=true`, Baloo can override a small allowlist of settings a
 
 | Group | Keys | Control |
 |---|---|---|
-| Model selection | `AGENT_PROVIDER`, `AGENT_MODEL`, `PI_THINKING_LEVEL`, `FP_VERIFICATION_MODEL`, `THREAD_AGENT_MODEL`, `DOCUMENTATION_DRIFT_MODEL`, `CODING_STANDARDS_MODEL`, `OPENROUTER_PROVIDER_ORDER`, `OPENROUTER_ALLOW_FALLBACKS` | select / text / toggle |
+| Model selection | `AGENT_PROVIDER`, `AGENT_MODEL`, `PI_THINKING_LEVEL`, `FP_VERIFICATION_MODEL`, `THREAD_AGENT_MODEL`, `DOCUMENTATION_DRIFT_MODEL`, `CODING_STANDARDS_MODEL`, `CODING_STANDARDS_THINKING_LEVEL`, `OPENROUTER_PROVIDER_ORDER`, `OPENROUTER_ALLOW_FALLBACKS` | select / text / toggle |
 | Feature toggles | `REVIEW_AUTO_APPROVE`, `REVIEW_USE_CHECKS_API`, `FP_VERIFICATION_ENABLED`, `THREAD_AGENT_ENABLED`, `DOCUMENTATION_DRIFT_ENABLED`, `CODING_STANDARDS_ENABLED`, `FIDELITY_ENABLED`, `AST_TOOLS_ENABLED`, `FEEDBACK_SIGNALS_ENABLED` | toggle |
 | Tuning | `REVIEW_MIN_SEVERITY`, `THREAD_AGENT_MAX_REPLIES`, `FIDELITY_APPROVAL_THRESHOLD`, `LOG_RETENTION_DAYS`, `MAX_CONCURRENT_REVIEWS`, `FEEDBACK_SIGNALS_TTL_DAYS`, `TICKET_ID_PREFIX`, `FIDELITY_PLAN_PATH_PATTERN` | select / number / text |
 
@@ -250,10 +250,11 @@ If the database is disabled, behavior is unchanged: env vars only.
 | Variable | Default | Description |
 |---|---|---|
 | `CODING_STANDARDS_ENABLED` | `false` | Judge changed lines against the skills mapped to them by `.bluebear/skill_enforcement.json`. See [Coding Standards](features/coding-standards.md). |
-| `CODING_STANDARDS_MODEL` | `sonnet` | Model used for the coding standards judge. |
+| `CODING_STANDARDS_MODEL` | `haiku` | Model used for the coding standards judge. |
+| `CODING_STANDARDS_THINKING_LEVEL` | `high` | Thinking level of both judge calls (candidates, then verdicts): `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. |
 | `CODING_STANDARDS_UMBRELLA_REPO` | _(empty)_ | `owner/repo` whose rules and skills also apply to PRs in other repositories. Must be readable by the same GitHub App installation. |
-| `CODING_STANDARDS_MAX_CONCURRENCY` | `2` | Maximum concurrent judge calls per review. |
-| `CODING_STANDARDS_MAX_CHARS_PER_CALL` | `400000` | Maximum characters of numbered file content in one judge call; a skill's files are split across calls above it. |
+| `CODING_STANDARDS_MAX_CONCURRENCY` | `8` | Maximum files judged at once per review. |
+| `CODING_STANDARDS_MAX_CHARS_PER_CALL` | `400000` | Maximum characters of one numbered file; a larger file is reported as not judged. Each file is judged in its own calls. |
 | `CODING_STANDARDS_MAX_TOOL_CALLS` | `5` | Read-only tool calls (read, grep, find, ls on the PR head) one judge call may make when a verdict needs a file the PR did not change; `0` disables tools. |
 
 ## Multi-Broker Deployment
