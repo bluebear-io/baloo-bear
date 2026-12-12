@@ -148,6 +148,7 @@ SETTING_CATEGORIES = {
     "Coding Standards": {
         "coding_standards_enabled",
         "coding_standards_model",
+        "coding_standards_thinking_level",
         "coding_standards_umbrella_repo",
         "coding_standards_max_concurrency",
         "coding_standards_max_chars_per_call",
@@ -308,6 +309,7 @@ _EXPLICIT_CHOICES = {
     "agent_provider": AGENT_PROVIDER_CHOICES,
     "review_min_severity": REVIEW_SEVERITY_CHOICES,
     "pi_thinking_level": THINKING_LEVEL_CHOICES,
+    "coding_standards_thinking_level": THINKING_LEVEL_CHOICES,
 }
 
 

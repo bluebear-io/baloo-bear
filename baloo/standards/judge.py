@@ -1,10 +1,11 @@
-"""LLM judge: one call per skill, covering every changed file that skill applies to."""
+"""LLM judge of changed files against one skill: a candidates call, then a verdicts call."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,11 @@ from typing import Any
 from baloo.agent.config import get_agent_options
 from baloo.agent.pi_runtime import PIAgentBase
 from baloo.agent.tiers import RETRY_TURN_BUDGET
-from baloo.standards.prompts import CODING_STANDARDS_SYSTEM_PROMPT, judge_tools_prompt
+from baloo.standards.prompts import (
+    CANDIDATES_SYSTEM_PROMPT,
+    VERDICTS_SYSTEM_PROMPT,
+    judge_tools_prompt,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +34,8 @@ _SUMMED_USAGE = (
     "thinking_tokens",
     "cost_usd",
     "duration_seconds",
+    "tool_calls",
+    "attempts",
 )
 
 
@@ -135,51 +142,136 @@ async def judge_skill(
     files: list[JudgeFile],
     *,
     model: str,
+    thinking_level: str = "high",
     repo_root: Path | None = None,
     max_tool_calls: int = 0,
     review_logger: object | None = None,
 ) -> JudgeCallResult:
-    """Judge files against one skill. With a repo_root and max_tool_calls above 0 the judge may
-    read files of that checkout that are not in ``files``, up to max_tool_calls times."""
+    """Judge files against one skill in two calls: the first lists every place an instruction is
+    about, the second gives each place its own verdict. With a repo_root and max_tool_calls above
+    0 the verdicts call may read files of that checkout that are not in ``files``."""
     if not skill_content.strip():
         raise JudgeError(f"skill {skill_name!r} is blank")
-    tools = max_tool_calls if repo_root is not None else 0
     message = build_message(skill_name, skill_content, files)
     spent: dict[str, Any] = {}
+    query = _Query(model=model, thinking_level=thinking_level, review_logger=review_logger)
+    candidates, spent = await _stage(
+        "candidates",
+        skill_name,
+        spent,
+        query,
+        message,
+        CANDIDATES_SYSTEM_PROMPT,
+        None,
+        0,
+        candidate_list,
+    )
+    if not candidates:
+        logger.info(
+            "Coding standards judge for skill %s: files=%d candidates=0 cost=$%.4f",
+            skill_name,
+            len(files),
+            spent.get("cost_usd") or 0.0,
+        )
+        return JudgeCallResult(violations=[], metadata={**spent, "candidates": 0})
+    tools = max_tool_calls if repo_root is not None else 0
+    raw, spent = await _stage(
+        "verdicts",
+        skill_name,
+        spent,
+        query,
+        message + "\n\n" + candidates_block(candidates),
+        VERDICTS_SYSTEM_PROMPT,
+        repo_root,
+        tools,
+        verdict_list,
+        # The extension rejects a submit_verdicts call that leaves a candidate out.
+        {"BALOO_JUDGE_CANDIDATE_COUNT": str(len(candidates))},
+    )
+    # Each verdict answers one candidate, so it keeps that candidate's file; the verdict may only
+    # correct the lines within it.
+    file_of = {c["id"]: c["file_path"] for c in candidates}
+    # submit_verdicts rejects such a list, so reaching this means the extension did not check it.
+    unjudged = sorted(set(file_of) - {v.get("id") for v in raw if isinstance(v, dict)})
+    if unjudged:
+        raise JudgeError(
+            f"no verdict for candidates {', '.join(map(str, unjudged))} of {len(candidates)}", spent
+        )
+    raw = [
+        (
+            {**v, "file_path": file_of[v["id"]]}
+            if isinstance(v, dict) and v.get("id") in file_of
+            else v
+        )
+        for v in raw
+    ]
+    violations = resolve_violations(raw, skill_name, files)
+    logger.info(
+        "Coding standards judge for skill %s: files=%d candidates=%d verdicts=%d violations=%d "
+        "attempts=%d tool_calls=%d cost=$%.4f",
+        skill_name,
+        len(files),
+        len(candidates),
+        len(raw),
+        len(violations),
+        spent.get("attempts") or 0,
+        spent.get("tool_calls") or 0,
+        spent.get("cost_usd") or 0.0,
+    )
+    return JudgeCallResult(violations=violations, metadata={**spent, "candidates": len(candidates)})
+
+
+_JUDGE_TOOLS_EXTENSION = (
+    Path(__file__).resolve().parent.parent.parent / "extensions" / "baloo-judge-tools.ts"
+)
+
+
+@dataclass(frozen=True)
+class _Query:
+    model: str
+    thinking_level: str
+    review_logger: object | None
+
+
+async def _stage(
+    stage: str,
+    skill_name: str,
+    spent: dict[str, Any],
+    query: _Query,
+    message: str,
+    system_prompt: str,
+    repo_root: Path | None,
+    max_tool_calls: int,
+    parse: Callable[[Any], list[Any]],
+    extra_env: dict[str, str] | None = None,
+) -> tuple[list[Any], dict[str, Any]]:
+    submit_tool = f"submit_{stage}"
     for attempt in range(1, _ATTEMPTS + 1):
         try:
-            answer, metadata = await _run_query(message, model, repo_root, tools, review_logger)
-            spent = _sum_usage(spent, metadata)
-            raw = checklist_violations(answer)
+            answer, metadata = await _run_query(
+                message,
+                system_prompt,
+                query,
+                repo_root,
+                max_tool_calls,
+                submit_tool,
+                extra_env or {},
+            )
+            spent = _sum_usage(spent, {**metadata, "attempts": 1})
+            return parse(answer), spent
         except Exception as error:
             if isinstance(error, JudgeError):
-                spent = _sum_usage(spent, error.metadata)
+                spent = _sum_usage(spent, {**error.metadata, "attempts": 1})
             if attempt == _ATTEMPTS:
-                raise JudgeError(f"{type(error).__name__}: {error}", spent) from error
+                raise JudgeError(f"{stage}: {type(error).__name__}: {error}", spent) from error
             logger.warning(
-                "Coding standards judge for skill %s failed on attempt %d, retrying: %s",
+                "Coding standards judge %s call for skill %s failed on attempt %d, retrying: %s",
+                stage,
                 skill_name,
                 attempt,
                 error,
             )
-            continue
-        break
-    violations = resolve_violations(raw, skill_name, files)
-    logger.info(
-        "Coding standards judge for skill %s: files=%d violations=%d raw=%d attempts=%d "
-        "tool_calls=%d tool_cap_reached=%s cost=$%.4f",
-        skill_name,
-        len(files),
-        len(violations),
-        len(raw),
-        attempt,
-        metadata.get("tool_calls") or 0,
-        bool(metadata.get("tool_cap_reached")),
-        spent.get("cost_usd") or 0.0,
-    )
-    return JudgeCallResult(
-        violations=violations, metadata={**metadata, **spent, "attempts": attempt}
-    )
+    raise AssertionError("unreachable")
 
 
 def _sum_usage(total: dict[str, Any], metadata: dict[str, Any]) -> dict[str, Any]:
@@ -193,14 +285,20 @@ def _sum_usage(total: dict[str, Any], metadata: dict[str, Any]) -> dict[str, Any
 
 async def _run_query(
     prompt: str,
-    model: str,
+    system_prompt: str,
+    query: _Query,
     repo_root: Path | None,
     max_tool_calls: int,
-    review_logger: object | None,
+    submit_tool: str,
+    extra_env: dict[str, str],
 ) -> tuple[Any, dict[str, Any]]:
-    options = get_agent_options(model=model, thinking_level="off")
-    options.system_prompt = CODING_STANDARDS_SYSTEM_PROMPT
+    options = get_agent_options(model=query.model, thinking_level=query.thinking_level)
+    options.system_prompt = system_prompt
     options.no_context_files = True
+    options.extensions = (str(_JUDGE_TOOLS_EXTENSION),)
+    options.extension_tools = (submit_tool,)
+    options.submit_tool = submit_tool
+    options.extra_env = extra_env
     if max_tool_calls > 0:
         options.system_prompt += judge_tools_prompt(max_tool_calls)
         options.cwd = str(repo_root)
@@ -210,48 +308,71 @@ async def _run_query(
         options.max_turns = max_tool_calls + RETRY_TURN_BUDGET + 1
     else:
         options.no_tools = True
-        options.max_turns = RETRY_TURN_BUDGET
+        # A rejected submit call is answered by the tool, and the model calls it again.
+        options.max_turns = RETRY_TURN_BUDGET + 1
     options.name = "CodingStandardsJudge"
-    return await PIAgentBase(options).run_query(prompt, review_logger=review_logger)
+    return await PIAgentBase(options).run_query(prompt, review_logger=query.review_logger)
 
 
-def checklist_violations(answer: Any) -> list[Any]:
-    """Flatten the judge's checklist into one raw violation per occurrence.
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
-    The findings are the checklist itself: asking the model to copy flagged checklist lines into
-    a separate list lost some of them, so nothing is copied.
-    """
-    if not isinstance(answer, dict) or not isinstance(answer.get("checklist"), list):
-        raise JudgeError("judge answer has no checklist")
-    violations: list[Any] = []
+
+def _is_rule(value: Any) -> bool:
+    return _is_int(value) or (isinstance(value, str) and bool(value.strip()))
+
+
+def candidate_list(answer: Any) -> list[dict[str, Any]]:
+    """The well-formed candidates of the first call, numbered from 1."""
+    if not isinstance(answer, dict) or not isinstance(answer.get("candidates"), list):
+        raise JudgeError("candidates answer has no candidates list")
+    candidates: list[dict[str, Any]] = []
     malformed = 0
-    for entry in answer["checklist"]:
-        instruction = entry.get("instruction_quote") if isinstance(entry, dict) else None
-        occurrences = entry.get("occurrences") if isinstance(entry, dict) else None
-        if not isinstance(instruction, str) or not instruction.strip():
+    for entry in answer["candidates"]:
+        if (
+            not isinstance(entry, dict)
+            or not _is_rule(entry.get("rule"))
+            or not isinstance(entry.get("file_path"), str)
+            or not _is_int(entry.get("start_line"))
+            or not _is_int(entry.get("end_line"))
+        ):
             malformed += 1
             continue
-        if not isinstance(occurrences, list):
-            malformed += 1
-            continue
-        for occurrence in occurrences:
-            if isinstance(occurrence, dict):
-                violations.append({**occurrence, "instruction_quote": instruction})
-            else:
-                violations.append(occurrence)
+        candidates.append(
+            {
+                "id": len(candidates) + 1,
+                "rule": entry["rule"],
+                "file_path": entry["file_path"],
+                "start_line": entry["start_line"],
+                "end_line": entry["end_line"],
+                "what": str(entry.get("what") or ""),
+            }
+        )
     if malformed:
-        logger.warning("Coding standards judge returned %d malformed checklist entries", malformed)
-    return violations
+        logger.warning("Coding standards judge returned %d malformed candidates", malformed)
+    return candidates
+
+
+def candidates_block(candidates: list[dict[str, Any]]) -> str:
+    content = json.dumps(candidates, ensure_ascii=False)
+    boundary = _boundary("CANDIDATES", content)
+    return "\n".join(
+        [f"CANDIDATES:\n===== BEGIN {boundary} =====", content, f"===== END {boundary} ====="]
+    )
+
+
+def verdict_list(answer: Any) -> list[Any]:
+    if not isinstance(answer, dict) or not isinstance(answer.get("verdicts"), list):
+        raise JudgeError("verdicts answer has no verdicts list")
+    return answer["verdicts"]
 
 
 def _is_well_formed(violation: Any) -> bool:
-    if not isinstance(violation, dict):
+    if not isinstance(violation, dict) or not isinstance(violation.get("violates"), bool):
         return False
-    for name in _INT_FIELDS:
-        value = violation.get(name)
-        if not isinstance(value, int) or isinstance(value, bool):
-            return False
-    if not isinstance(violation.get("violates"), bool):
+    if not violation["violates"]:
+        return True
+    if not all(_is_int(violation.get(name)) for name in _INT_FIELDS):
         return False
     return all(
         isinstance(violation.get(name), str) and violation[name].strip() for name in _TEXT_FIELDS

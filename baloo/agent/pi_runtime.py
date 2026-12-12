@@ -71,6 +71,15 @@ class PIAgentOptions:
     # instantiate PIAgentBase directly (scope decider, thread agent, ...) —
     # without it they all log under the generic class name "PIAgentBase".
     name: str | None = None
+    # Extension files to load and the tools they register to allow, on top of the built-in
+    # tools (or alone, with no_tools).
+    extensions: tuple[str, ...] = ()
+    extension_tools: tuple[str, ...] = ()
+    # When set, the answer is the arguments of the last successful call of this tool, never
+    # the assistant's text, and the text is not parsed as JSON.
+    submit_tool: str | None = None
+    # Added to the PI subprocess environment, after any sandbox scrub.
+    extra_env: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -93,6 +102,7 @@ class PIRunResult:
     max_turns_reached: bool = False
     tool_calls: int = 0
     tool_cap_reached: bool = False
+    submitted: Any = None
 
 
 def _extract_json_from_text(text: str) -> dict | None:
@@ -500,7 +510,10 @@ class PIAgentBase:
             from baloo.agent import sandbox
 
             env = sandbox.build_subprocess_env(dict(os.environ))
-        return self._with_provider_env(env)
+        env = self._with_provider_env(env)
+        if not self.options.extra_env:
+            return env
+        return {**(env if env is not None else os.environ), **self.options.extra_env}
 
     def _with_provider_env(self, base: dict[str, str] | None) -> dict[str, str] | None:
         """Add any provider-specific env the PI subprocess needs.
@@ -551,7 +564,7 @@ class PIAgentBase:
         if self.options.no_context_files:
             cmd.extend(["--no-context-files", "--no-skills"])
         if self.options.no_tools:
-            cmd.append("--no-tools")
+            tools: list[str] = []
         else:
             tools = list(BUILTIN_TOOLS)
 
@@ -568,7 +581,13 @@ class PIAgentBase:
                 cmd.extend(["--extension", str(ext_path)])
                 tools.extend(AST_TOOLS)
 
+        for extension in self.options.extensions:
+            cmd.extend(["--extension", extension])
+        tools.extend(self.options.extension_tools)
+        if tools:
             cmd.extend(["--tools", ",".join(tools)])
+        else:
+            cmd.append("--no-tools")
 
         cmd.extend(["--system-prompt", self.options.system_prompt])
 
@@ -719,56 +738,65 @@ class PIAgentBase:
                 result.cost_usd,
             )
 
-        # Parse structured JSON from assistant text
-        structured_output = _extract_json_from_text(result.assistant_text)
+        if self.options.submit_tool is not None:
+            structured_output = result.submitted
+            if structured_output is None:
+                logger.warning(
+                    "%s: session ended without a successful %s call",
+                    self.agent_name,
+                    self.options.submit_tool,
+                )
+        else:
+            # Parse structured JSON from assistant text
+            structured_output = _extract_json_from_text(result.assistant_text)
 
-        # If the last message didn't contain parseable JSON (common after an
-        # error stop reason), try earlier assistant messages — the review JSON
-        # is often emitted in a turn before the one that errored.
-        if structured_output is None and len(result.all_assistant_texts) > 1:
-            for i, earlier_text in enumerate(reversed(result.all_assistant_texts[:-1])):
-                candidate = _extract_json_from_text(earlier_text)
-                if candidate is not None:
-                    logger.info(
-                        "%s: recovered structured output from assistant message %d/%d",
-                        self.agent_name,
-                        len(result.all_assistant_texts) - 1 - i,
-                        len(result.all_assistant_texts),
-                    )
-                    structured_output = candidate
-                    metadata["recovered_from_earlier_turn"] = True
-                    break
+            # If the last message didn't contain parseable JSON (common after an
+            # error stop reason), try earlier assistant messages — the review JSON
+            # is often emitted in a turn before the one that errored.
+            if structured_output is None and len(result.all_assistant_texts) > 1:
+                for i, earlier_text in enumerate(reversed(result.all_assistant_texts[:-1])):
+                    candidate = _extract_json_from_text(earlier_text)
+                    if candidate is not None:
+                        logger.info(
+                            "%s: recovered structured output from assistant message %d/%d",
+                            self.agent_name,
+                            len(result.all_assistant_texts) - 1 - i,
+                            len(result.all_assistant_texts),
+                        )
+                        structured_output = candidate
+                        metadata["recovered_from_earlier_turn"] = True
+                        break
 
-        if structured_output is None and result.assistant_text:
-            logger.warning(
-                "%s: could not parse JSON from assistant response (%d chars). Raw text: %s...",
-                self.agent_name,
-                len(result.assistant_text),
-                result.assistant_text[:1000].replace("\n", " "),
-            )
-            await review_logger.json_parse_failed(
-                raw_text=result.assistant_text, char_count=len(result.assistant_text)
-            )
-            logger.info("%s: requesting JSON retry", self.agent_name)
-            await review_logger.json_retry_started()
-            structured_output, retry_metadata, retry_raw_text = await self._retry_json(
-                raw_text=result.assistant_text,
-                proc_cwd=cwd,
-            )
-            if retry_metadata:
-                # Accumulate retry costs into the main metadata
-                metadata["input_tokens"] += retry_metadata.get("input_tokens", 0)
-                metadata["output_tokens"] += retry_metadata.get("output_tokens", 0)
-                metadata["cache_read_tokens"] += retry_metadata.get("cache_read_tokens", 0)
-                metadata["cache_write_tokens"] += retry_metadata.get("cache_write_tokens", 0)
-                metadata["thinking_tokens"] += retry_metadata.get("thinking_tokens", 0)
-                metadata["cost_usd"] += retry_metadata.get("cost_usd", 0)
-                metadata["num_turns"] += retry_metadata.get("num_turns", 0)
-                metadata["json_retry"] = True
-                if structured_output is None:
-                    await review_logger.json_retry_failed(
-                        raw_text=retry_raw_text or result.assistant_text
-                    )
+            if structured_output is None and result.assistant_text:
+                logger.warning(
+                    "%s: could not parse JSON from assistant response (%d chars). Raw text: %s...",
+                    self.agent_name,
+                    len(result.assistant_text),
+                    result.assistant_text[:1000].replace("\n", " "),
+                )
+                await review_logger.json_parse_failed(
+                    raw_text=result.assistant_text, char_count=len(result.assistant_text)
+                )
+                logger.info("%s: requesting JSON retry", self.agent_name)
+                await review_logger.json_retry_started()
+                structured_output, retry_metadata, retry_raw_text = await self._retry_json(
+                    raw_text=result.assistant_text,
+                    proc_cwd=cwd,
+                )
+                if retry_metadata:
+                    # Accumulate retry costs into the main metadata
+                    metadata["input_tokens"] += retry_metadata.get("input_tokens", 0)
+                    metadata["output_tokens"] += retry_metadata.get("output_tokens", 0)
+                    metadata["cache_read_tokens"] += retry_metadata.get("cache_read_tokens", 0)
+                    metadata["cache_write_tokens"] += retry_metadata.get("cache_write_tokens", 0)
+                    metadata["thinking_tokens"] += retry_metadata.get("thinking_tokens", 0)
+                    metadata["cost_usd"] += retry_metadata.get("cost_usd", 0)
+                    metadata["num_turns"] += retry_metadata.get("num_turns", 0)
+                    metadata["json_retry"] = True
+                    if structured_output is None:
+                        await review_logger.json_retry_failed(
+                            raw_text=retry_raw_text or result.assistant_text
+                        )
 
         if result.is_error:
             await review_logger.agent_error(
@@ -967,6 +995,13 @@ Serialized payload:
     # Session driver
     # -----------------------------------------------------------------
 
+    def _steer(self, message: str) -> str:
+        if self.options.submit_tool is None:
+            return message
+        return message.replace(
+            "return your final JSON response", f"call {self.options.submit_tool} with your answer"
+        )
+
     async def _dispatch_events(
         self,
         proc: asyncio.subprocess.Process,
@@ -985,6 +1020,7 @@ Serialized payload:
         # toolCallId -> (tool_name, target) captured at tool_execution_start so we
         # can attribute the outcome reported at tool_execution_end.
         pending_tools: dict[str, tuple[str, str | None]] = {}
+        pending_submits: dict[Any, dict[str, Any]] = {}
 
         while True:
             event = await asyncio.wait_for(
@@ -1024,7 +1060,7 @@ Serialized payload:
                     proc.stdin.write(
                         self._make_command(
                             "steer",
-                            message=self._WRAPUP_STEER.format(remaining=remaining),
+                            message=self._steer(self._WRAPUP_STEER.format(remaining=remaining)),
                         ).encode("utf-8")
                     )
                     await proc.stdin.drain()
@@ -1114,6 +1150,10 @@ Serialized payload:
                 turn_tools.append(tool_label)
                 logger.debug("%s: tool call → %s", self.agent_name, tool_label)
                 call_id = event.get("toolCallId")
+                if tool == self.options.submit_tool:
+                    # The answer, not a lookup: it does not count toward the tool cap.
+                    pending_submits[call_id] = tool_args
+                    continue
                 if call_id is not None:
                     pending_tools[call_id] = (tool, tool_file)
                 result.tool_calls += 1
@@ -1128,12 +1168,23 @@ Serialized payload:
                     )
                     assert proc.stdin is not None
                     proc.stdin.write(
-                        self._make_command("steer", message=self._TOOL_CAP_STEER).encode("utf-8")
+                        self._make_command(
+                            "steer", message=self._steer(self._TOOL_CAP_STEER)
+                        ).encode("utf-8")
                     )
                     await proc.stdin.drain()
 
             elif etype == "tool_execution_end":
                 call_id = event.get("toolCallId")
+                if call_id in pending_submits:
+                    submitted = pending_submits.pop(call_id)
+                    if event.get("isError"):
+                        logger.info(
+                            "%s: %s call rejected", self.agent_name, self.options.submit_tool
+                        )
+                    else:
+                        result.submitted = submitted
+                    continue
                 tool, tool_file = pending_tools.pop(call_id, (event.get("toolName", "?"), None))
                 is_error = bool(event.get("isError"))
                 logger.debug(

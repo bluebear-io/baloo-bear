@@ -3,7 +3,8 @@
 Coding standards enforcement checks every changed line of a PR against the coding standards the
 repository maps to its files. It is optional and runs alongside the normal review when enabled.
 
-Violations are posted like any other Baloo finding: inline, at HIGH severity, in the Guidelines
+Violations are posted like any other Baloo finding, one comment per rule per file that lists
+every place in the file breaking it: inline, at HIGH severity, in the Guidelines
 category, so they request changes and go through the same filtering, deduplication, thread
 tracking and FP verification.
 
@@ -12,11 +13,15 @@ tracking and FP verification.
 1. The repository maps file paths to skills in `.bluebear/skill_enforcement.json`.
 2. A skill is a markdown coding standard at `.agents/skills/<skill>/SKILL.md`.
 3. For each changed file, Baloo collects the skills whose rules match it.
-4. For each skill, one model call judges all of that skill's files. Changed lines are marked and
-   removed lines are shown where they were, so a rename or a refactor is not mistaken for new
-   code. Only violations on, or caused by, changed lines are reported. When a verdict depends on
-   a file the pull request did not change, the judge may read the PR head with read-only tools,
-   up to `CODING_STANDARDS_MAX_TOOL_CALLS` calls (default 5; `0` turns tools off).
+4. Each file is judged against each of its skills in two model calls. The first lists every place
+   in the changed code that an instruction of the skill is about, without judging it. The second
+   gives each listed place its own verdict. Judging one file per call, and listing places before
+   judging them, keeps the judge from skipping places and makes repeated runs agree. Changed
+   lines are marked and removed lines are shown where they were, so a rename or a refactor is not
+   mistaken for new code. Only violations on, or caused by, changed lines are reported. When a
+   verdict depends on a file the pull request did not change, the second call may read the PR
+   head with read-only tools, up to `CODING_STANDARDS_MAX_TOOL_CALLS` calls (default 5; `0` turns
+   tools off).
 5. A violation is suppressed by a comment next to the code that names the rule and gives a
    concrete reason, for example `# Never swallow exceptions is broken here, because ...`.
 

@@ -6,10 +6,11 @@ from baloo.standards.judge import (
     JudgeError,
     JudgeFile,
     build_message,
-    checklist_violations,
+    candidate_list,
     judge_skill,
     resolve_violations,
 )
+from baloo.standards.prompts import CANDIDATES_SYSTEM_PROMPT, VERDICTS_SYSTEM_PROMPT
 
 FILE = JudgeFile(
     path="svc/a.py",
@@ -33,50 +34,44 @@ def _raw(**overrides):
     return violation
 
 
-def _occurrence(**overrides):
-    occurrence = {
-        key: value for key, value in _raw(**overrides).items() if key != "instruction_quote"
+def _candidate(**overrides):
+    candidate = {"rule": 3, "file_path": "svc/a.py", "start_line": 4, "end_line": 4, "what": "x"}
+    candidate.update(overrides)
+    return candidate
+
+
+def _verdict(**overrides):
+    return {"id": 1, "rule": 3, **_raw(**overrides)}
+
+
+def _candidates(*entries):
+    return {"candidates": list(entries)}, {"cost_usd": 0.01}
+
+
+def _verdicts(*entries):
+    return {"verdicts": list(entries)}, {"cost_usd": 0.02}
+
+
+def test_candidates_are_numbered_and_malformed_ones_skipped():
+    answer = {
+        "candidates": [
+            _candidate(),
+            "not a candidate",
+            _candidate(start_line="4"),
+            _candidate(rule=True),
+            _candidate(rule="Never swallow exceptions", start_line=5, end_line=5),
+        ]
     }
-    return occurrence
-
-
-def _answer(*entries):
-    return {"checklist": list(entries)}
-
-
-def test_every_flagged_checklist_entry_becomes_a_violation():
-    answer = _answer(
-        {"instruction_quote": "Never swallow exceptions.", "occurrences": [_occurrence()]},
-        {"instruction_quote": "Use crypto/rand.", "occurrences": []},
-        {
-            "instruction_quote": "No naked returns.",
-            "occurrences": [_occurrence(start_line=5, end_line=5), _occurrence(start_line=4)],
-        },
-    )
-    flat = checklist_violations(answer)
-    assert [(v["instruction_quote"], v["start_line"]) for v in flat] == [
-        ("Never swallow exceptions.", 4),
-        ("No naked returns.", 5),
-        ("No naked returns.", 4),
+    assert [(c["id"], c["rule"], c["start_line"]) for c in candidate_list(answer)] == [
+        (1, 3, 4),
+        (2, "Never swallow exceptions", 5),
     ]
 
 
-def test_malformed_checklist_entries_are_skipped_not_fatal():
-    answer = _answer(
-        "not an entry",
-        {"instruction_quote": "", "occurrences": [_occurrence()]},
-        {"instruction_quote": "No naked returns.", "occurrences": "line 4"},
-        {"instruction_quote": "Never swallow exceptions.", "occurrences": [_occurrence()]},
-    )
-    assert [v["instruction_quote"] for v in checklist_violations(answer)] == [
-        "Never swallow exceptions."
-    ]
-
-
-@pytest.mark.parametrize("answer", [None, {}, {"violations": []}, {"checklist": "none"}])
-def test_an_answer_without_a_checklist_is_an_error(answer):
+@pytest.mark.parametrize("answer", [None, {}, {"verdicts": []}, {"candidates": "none"}])
+def test_an_answer_without_a_candidates_list_is_an_error(answer):
     with pytest.raises(JudgeError):
-        checklist_violations(answer)
+        candidate_list(answer)
 
 
 def test_message_marks_changed_lines_of_every_file():
@@ -139,29 +134,62 @@ def test_violation_caused_by_a_changed_line_anchors_to_that_line():
 def test_non_violations_unknown_files_malformed_and_duplicates_are_dropped():
     raw = [
         _raw(violates=False),
+        _raw(violates=False, instruction_quote="", fix_hint="", start_line=None),
         _raw(file_path="other.py"),
         _raw(start_line="4"),
         _raw(explanation=" "),
+        _raw(instruction_quote=""),
         _raw(),
         _raw(),
     ]
     assert len(resolve_violations(raw, "python", [FILE])) == 1
 
 
-async def test_judge_skill_returns_violations_and_cost():
-    with patch(
-        "baloo.standards.judge._run_query",
-        AsyncMock(
-            return_value=(
-                _answer({"instruction_quote": "Never swallow.", "occurrences": [_occurrence()]}),
-                {"cost_usd": 0.02},
-            )
-        ),
-    ) as run_query:
-        result = await judge_skill("python", "Never swallow exceptions.", [FILE], model="sonnet")
+async def test_judge_skill_judges_the_listed_candidates_and_sums_both_calls():
+    run_query = AsyncMock(
+        side_effect=[
+            _candidates(_candidate(), _candidate(start_line=8, end_line=8)),
+            _verdicts(_verdict(), _verdict(id=2, start_line=8, end_line=8, violates=False)),
+        ]
+    )
+    with patch("baloo.standards.judge._run_query", run_query):
+        result = await judge_skill("python", "Never swallow exceptions.", [FILE], model="haiku")
+    first, second = run_query.await_args_list
+    assert first.args[1] == CANDIDATES_SYSTEM_PROMPT
+    assert second.args[1] == VERDICTS_SYSTEM_PROMPT
+    assert '"id": 2' in second.args[0] and "CANDIDATES:" in second.args[0]
+    assert [(v.start_line, v.instruction) for v in result.violations] == [
+        (4, "Never swallow exceptions.")
+    ]
+    assert result.metadata["cost_usd"] == pytest.approx(0.03)
+    assert result.metadata["attempts"] == 2
+    assert result.metadata["candidates"] == 2
+
+
+async def test_a_verdict_is_posted_on_the_file_of_the_candidate_it_answers():
+    run_query = AsyncMock(
+        side_effect=[_candidates(_candidate()), _verdicts(_verdict(file_path="src/other.py"))]
+    )
+    with patch("baloo.standards.judge._run_query", run_query):
+        result = await judge_skill("python", "Never swallow exceptions.", [FILE], model="haiku")
+    assert [(v.file_path, v.start_line) for v in result.violations] == [(FILE.path, 4)]
+
+
+async def test_a_candidate_left_without_a_verdict_fails_the_call():
+    run_query = AsyncMock(
+        side_effect=[_candidates(_candidate(), _candidate(start_line=8)), _verdicts(_verdict())]
+    )
+    with patch("baloo.standards.judge._run_query", run_query):
+        with pytest.raises(JudgeError, match="no verdict for candidates 2"):
+            await judge_skill("python", "Never swallow exceptions.", [FILE], model="haiku")
+
+
+async def test_no_candidates_means_no_verdicts_call_and_no_violations():
+    run_query = AsyncMock(side_effect=[_candidates()])
+    with patch("baloo.standards.judge._run_query", run_query):
+        result = await judge_skill("python", "Never swallow exceptions.", [FILE], model="haiku")
     run_query.assert_awaited_once()
-    assert [v.file_path for v in result.violations] == ["svc/a.py"]
-    assert result.metadata == {"cost_usd": 0.02, "attempts": 1}
+    assert result.violations == []
 
 
 async def test_unparseable_answer_is_retried_once_then_fails_with_the_cost_of_both():
@@ -170,41 +198,51 @@ async def test_unparseable_answer_is_retried_once_then_fails_with_the_cost_of_bo
         AsyncMock(return_value=(None, {"cost_usd": 0.01})),
     ) as run_query:
         with pytest.raises(JudgeError) as raised:
-            await judge_skill("python", "rule", [FILE], model="sonnet")
+            await judge_skill("python", "rule", [FILE], model="haiku")
     assert run_query.await_count == 2
-    assert raised.value.metadata == {"cost_usd": 0.02}
+    assert raised.value.metadata["cost_usd"] == pytest.approx(0.02)
 
 
-async def test_failed_call_is_retried_and_the_retry_answer_is_used():
-    answer = _answer({"instruction_quote": "Never swallow.", "occurrences": [_occurrence()]})
-    with patch(
-        "baloo.standards.judge._run_query",
-        AsyncMock(
-            side_effect=[RuntimeError("PI process closed stdout"), (answer, {"cost_usd": 0.03})]
-        ),
-    ):
-        result = await judge_skill("python", "Never swallow exceptions.", [FILE], model="sonnet")
+async def test_a_failed_verdicts_call_is_retried_and_keeps_the_candidates_cost():
+    run_query = AsyncMock(
+        side_effect=[
+            _candidates(_candidate()),
+            RuntimeError("PI process closed stdout"),
+            _verdicts(_verdict()),
+        ]
+    )
+    with patch("baloo.standards.judge._run_query", run_query):
+        result = await judge_skill("python", "Never swallow exceptions.", [FILE], model="haiku")
     assert [v.file_path for v in result.violations] == ["svc/a.py"]
-    assert result.metadata == {"cost_usd": 0.03, "attempts": 2}
+    assert result.metadata["cost_usd"] == pytest.approx(0.03)
 
 
-async def test_judge_runs_without_tools_and_sends_the_skill_and_files():
-    captured = {}
+async def test_only_the_verdicts_call_may_use_tools(tmp_path):
+    captured = []
 
     class FakeAgent:
         def __init__(self, options):
-            captured["options"] = options
+            captured.append(options)
 
         async def run_query(self, prompt, review_logger=None):
-            captured["prompt"] = prompt
-            return {"checklist": []}, {"cost_usd": 0.0}
+            if len(captured) == 1:
+                return _candidates(_candidate())
+            return _verdicts(_verdict())
 
     with patch("baloo.standards.judge.PIAgentBase", FakeAgent):
-        await judge_skill("python", "Never swallow exceptions.", [FILE], model="haiku")
+        await judge_skill(
+            "python",
+            "Never swallow exceptions.",
+            [FILE],
+            model="haiku",
+            thinking_level="low",
+            repo_root=tmp_path,
+            max_tool_calls=3,
+        )
 
-    options = captured["options"]
-    assert options.no_tools is True
-    assert options.no_context_files is True
-    assert options.name == "CodingStandardsJudge"
-    assert "Never swallow exceptions." in captured["prompt"]
-    assert "   4+| line 4" in captured["prompt"]
+    candidates_options, verdicts_options = captured
+    assert candidates_options.no_tools is True
+    assert verdicts_options.no_tools is not True
+    assert verdicts_options.max_tool_calls == 3
+    assert {o.thinking_level for o in captured} == {"low"}
+    assert all(o.no_context_files for o in captured)

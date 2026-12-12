@@ -38,21 +38,23 @@ def _checkout(tmp_path, skills: dict[str, str]):
 
 
 def _judge_answer(**overrides):
-    occurrence = {
+    """One answer for both judge calls: the candidates call reads "candidates", the verdicts
+    call reads "verdicts"."""
+    verdict = {
+        "id": 1,
+        "rule": 1,
         "file_path": "svc/a.py",
         "start_line": 4,
         "end_line": 5,
         "caused_by_line": 0,
         "explanation": "The except block discards the error.",
         "violates": True,
+        "instruction_quote": "Never swallow exceptions.",
         "fix_hint": "Re-raise the exception or return an error status.",
     }
-    occurrence.update(overrides)
-    return {
-        "checklist": [
-            {"instruction_quote": "Never swallow exceptions.", "occurrences": [occurrence]}
-        ]
-    }
+    verdict.update(overrides)
+    candidate = {"rule": 1, "file_path": "svc/a.py", "start_line": 4, "end_line": 5, "what": "x"}
+    return {"candidates": [candidate], "verdicts": [verdict]}
 
 
 async def _review(tmp_path, *, enabled, skills, judge, agent_comments=None, notify_progress=False):
@@ -100,7 +102,7 @@ async def test_violation_is_posted_as_a_blocking_guidelines_finding(tmp_path):
 
     gc = await _review(tmp_path, enabled=True, skills={"python": SKILL_TEXT}, judge=judge)
 
-    judge.assert_awaited_once()
+    assert judge.await_count == 2
     [review] = [r for r in _posted_reviews(gc) if r.request_changes]
     [comment] = review.comments
     assert (comment.path, comment.line) == ("svc/a.py", 4)

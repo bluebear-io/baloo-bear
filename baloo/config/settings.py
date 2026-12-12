@@ -246,8 +246,12 @@ class Settings(BaseSettings):
         ),
     )
     coding_standards_model: str = Field(
-        default="sonnet",
+        default="haiku",
         description="Model for the coding standards judge (short name or provider/model)",
+    )
+    coding_standards_thinking_level: str = Field(
+        default="high",
+        description="Thinking level of both coding standards judge calls: off ... max",
     )
     coding_standards_umbrella_repo: str = Field(
         default="",
@@ -257,13 +261,13 @@ class Settings(BaseSettings):
         ),
     )
     coding_standards_max_concurrency: int = Field(
-        default=2,
+        default=8,
         ge=1,
-        description="Maximum concurrent coding standards judge calls per review",
+        description="Maximum files judged at once per review",
     )
     coding_standards_max_chars_per_call: int = Field(
         default=400_000,
-        description="Maximum characters of numbered file content sent in one judge call",
+        description="Maximum characters of one numbered file; a larger file is not judged",
     )
     coding_standards_max_tool_calls: int = Field(
         default=5,

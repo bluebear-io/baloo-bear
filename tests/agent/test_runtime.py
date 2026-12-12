@@ -930,6 +930,76 @@ class TestPIAgentBaseRunQuery:
         assert ("read", "src/foo.py", True) in spy.calls
         assert ("read", "src/missing.py", False) in spy.calls
 
+    @pytest.mark.asyncio
+    async def test_submit_tool_answer_is_the_last_accepted_call_not_the_text(self):
+        def line(event):
+            return json.dumps(event).encode() + b"\n"
+
+        def submit(call_id, verdicts, is_error):
+            return [
+                line(
+                    {
+                        "type": "tool_execution_start",
+                        "toolCallId": call_id,
+                        "toolName": "submit_verdicts",
+                        "args": {"verdicts": verdicts},
+                    }
+                ),
+                line(
+                    {
+                        "type": "tool_execution_end",
+                        "toolCallId": call_id,
+                        "toolName": "submit_verdicts",
+                        "isError": is_error,
+                    }
+                ),
+            ]
+
+        events = [
+            line({"type": "response", "command": "set_thinking_level", "success": True}),
+            line({"type": "response", "command": "prompt", "success": True}),
+            *submit("c1", [{"id": 1}], True),
+            *submit("c2", [{"id": 1}, {"id": 2}], False),
+            line(
+                {
+                    "type": "message_end",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": '{"verdicts": []}'}],
+                        "model": "test",
+                        "usage": {"input": 10, "output": 5, "cost": {"total": 0.0}},
+                        "stopReason": "stop",
+                    },
+                }
+            ),
+            line({"type": "turn_end"}),
+            line({"type": "agent_end"}),
+        ]
+        agent = PIAgentBase(PIAgentOptions(submit_tool="submit_verdicts", max_tool_calls=1))
+
+        with patch("baloo.agent.pi_runtime.asyncio.create_subprocess_exec") as mock_exec:
+            proc = AsyncMock()
+            proc.returncode = None
+            proc.stdin = AsyncMock()
+            proc.stdin.write = MagicMock()
+            proc.stdin.drain = AsyncMock()
+            proc.stdout = AsyncMock(spec=asyncio.StreamReader)
+            event_iter = iter(events)
+
+            async def fake_readline():
+                return next(event_iter, b"")
+
+            proc.stdout.readline = fake_readline
+            proc.stderr = AsyncMock()
+            proc.kill = MagicMock()
+            proc.wait = AsyncMock()
+            mock_exec.return_value = proc
+
+            output, metadata = await agent.run_query("Judge")
+
+        assert output == {"verdicts": [{"id": 1}, {"id": 2}]}
+        assert metadata["tool_calls"] == 0
+
 
 class TestSandboxWiring:
     """_build_pi_command wraps the command with bwrap when configured."""
