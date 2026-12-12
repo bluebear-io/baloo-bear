@@ -188,16 +188,17 @@ async def judge_skill(
         # The extension rejects a submit_verdicts call that leaves a candidate out.
         {"BALOO_JUDGE_CANDIDATE_COUNT": str(len(candidates))},
     )
-    unjudged = len(
-        {c["id"] for c in candidates} - {v.get("id") for v in raw if isinstance(v, dict)}
-    )
-    if unjudged:
-        logger.warning(
-            "Coding standards judge for skill %s gave no verdict for %d of %d candidates",
-            skill_name,
-            unjudged,
-            len(candidates),
+    # Each verdict answers one candidate, so it keeps that candidate's file; the verdict may only
+    # correct the lines within it.
+    file_of = {c["id"]: c["file_path"] for c in candidates}
+    raw = [
+        (
+            {**v, "file_path": file_of[v["id"]]}
+            if isinstance(v, dict) and v.get("id") in file_of
+            else v
         )
+        for v in raw
+    ]
     violations = resolve_violations(raw, skill_name, files)
     logger.info(
         "Coding standards judge for skill %s: files=%d candidates=%d verdicts=%d violations=%d "

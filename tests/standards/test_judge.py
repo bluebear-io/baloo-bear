@@ -166,6 +166,15 @@ async def test_judge_skill_judges_the_listed_candidates_and_sums_both_calls():
     assert result.metadata["candidates"] == 2
 
 
+async def test_a_verdict_is_posted_on_the_file_of_the_candidate_it_answers():
+    run_query = AsyncMock(
+        side_effect=[_candidates(_candidate()), _verdicts(_verdict(file_path="src/other.py"))]
+    )
+    with patch("baloo.standards.judge._run_query", run_query):
+        result = await judge_skill("python", "Never swallow exceptions.", [FILE], model="haiku")
+    assert [(v.file_path, v.start_line) for v in result.violations] == [(FILE.path, 4)]
+
+
 async def test_no_candidates_means_no_verdicts_call_and_no_violations():
     run_query = AsyncMock(side_effect=[_candidates()])
     with patch("baloo.standards.judge._run_query", run_query):
