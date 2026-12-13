@@ -30,7 +30,9 @@ _ATTEMPTS = 2
 # A numbered rule starts at column 0; its indented body runs to the next column-0 line outside a
 # code fence (a rule, a heading or plain text).
 _RULE_START = re.compile(r"^\d+\. ")
-_FENCES = ("```", "~~~")
+# CommonMark fences: a backtick opener's info string has no backtick, and only a run of the same
+# character, at least as long and alone on its line, closes the block.
+_FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 # A linter enforces a rule whose title is followed by this comment, so the judge never sees the rule.
 _LINT_MARKER = "<!-- Lint:"
 _SUMMED_USAGE = (
@@ -89,20 +91,30 @@ def drop_lint_rules(skill_content: str) -> tuple[str, int]:
     kept: list[str] = []
     block: list[str] = []
     dropped = 0
-    in_fence = False
+    fence = ""
     for line in skill_content.splitlines(keepends=True):
         starts_column_0 = line.strip() != "" and not line[0].isspace()
-        if block and not in_fence and starts_column_0:
+        if block and not fence and starts_column_0:
             dropped += _flush(block, kept)
             block = []
-        if block or (not in_fence and _RULE_START.match(line)):
+        if block or (not fence and _RULE_START.match(line)):
             block.append(line)
         else:
             kept.append(line)
-        if line.lstrip().startswith(_FENCES):
-            in_fence = not in_fence
+        fence = _fence_after(line, fence)
     dropped += _flush(block, kept)
     return "".join(kept), dropped
+
+
+def _fence_after(line: str, fence: str) -> str:
+    match = _FENCE.match(line.rstrip("\n"))
+    if not match:
+        return fence
+    run, rest = match.groups()
+    if not fence:
+        return "" if run[0] == "`" and "`" in rest else run
+    closes = run[0] == fence[0] and len(run) >= len(fence) and not rest.strip()
+    return "" if closes else fence
 
 
 def _flush(block: list[str], kept: list[str]) -> int:

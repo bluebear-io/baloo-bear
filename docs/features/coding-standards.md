@@ -58,9 +58,8 @@ If the repository has no rules file, or no rule matches a changed file, the feat
   with `"skip_coding_standards": true` are ignored.
 - When several rules name the same skill for a file, the first one applies.
 - A numbered rule of a skill (`1. ...` at column 0, with an indented body) whose title is
-  followed by a `<!-- Lint: <tool> <check> -->` line is enforced by a linter. Baloo leaves it out
-  of the judge's input; the rule stays in the skill as guidance for whoever writes the code. Every
-  other rule is judged, and a skill whose rules are all marked costs no model call.
+  followed by a `<!-- Lint: <tool> <check> -->` line is enforced by a linter and is not judged.
+  The rule stays in the skill as guidance for whoever writes the code.
 
   ```markdown
   3. [Mandatory] **Core packages never import infra packages.**

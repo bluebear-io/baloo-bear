@@ -301,6 +301,29 @@ async def test_rules_marked_as_lint_enforced_never_reach_the_judge():
         assert kept in message
 
 
+FENCE_SKILL = """# Go
+
+1. [Mandatory] **Never read the environment.**
+   <!-- Lint: golangci-lint forbidigo -->
+   ```text
+~~~ is content inside a backtick fence
+   ```
+   - Use ```inline``` spans freely.
+
+2. [Mandatory] **Wire in main.**
+   - Violation when: a DI library is imported.
+"""
+
+
+async def test_only_a_matching_closing_fence_ends_a_code_block():
+    run_query = AsyncMock(side_effect=[_candidates()])
+    with patch("baloo.standards.judge._run_query", run_query):
+        await judge_skill("go", FENCE_SKILL, [FILE], model="haiku")
+    message = run_query.await_args.args[0]
+    assert "Never read the environment" not in message
+    assert "2. [Mandatory] **Wire in main.**" in message
+
+
 async def test_a_skill_whose_rules_are_all_lint_enforced_is_not_judged():
     skill = """# Go
 
