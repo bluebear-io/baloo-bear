@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,6 +27,11 @@ _INT_FIELDS = ("start_line", "end_line", "caused_by_line")
 _TEXT_FIELDS = ("file_path", "instruction_quote", "explanation", "fix_hint")
 # A malformed answer or a failed model call is usually transient; one retry recovers most.
 _ATTEMPTS = 2
+# A numbered rule starts at column 0; its block runs to the next rule or heading.
+_RULE_START = re.compile(r"^\d+\. ")
+_BLOCK_END = re.compile(r"^(\d+\. |#)")
+# A linter enforces a rule whose block holds this comment, so the judge never sees the rule.
+_LINT_MARKER = "<!-- Lint:"
 _SUMMED_USAGE = (
     "input_tokens",
     "output_tokens",
@@ -75,6 +81,27 @@ class Violation:
 class JudgeCallResult:
     violations: list[Violation]
     metadata: dict[str, Any]
+
+
+def drop_lint_rules(skill_content: str) -> str:
+    kept: list[str] = []
+    block: list[str] = []
+    for line in skill_content.splitlines(keepends=True):
+        if _BLOCK_END.match(line):
+            kept.extend(_unless_lint(block))
+            block = []
+        if _RULE_START.match(line) or block:
+            block.append(line)
+        else:
+            kept.append(line)
+    kept.extend(_unless_lint(block))
+    return "".join(kept)
+
+
+def _unless_lint(block: list[str]) -> list[str]:
+    if any(_LINT_MARKER in line for line in block):
+        return []
+    return block
 
 
 def file_lines(content: str) -> list[str]:
@@ -152,7 +179,7 @@ async def judge_skill(
     0 the verdicts call may read files of that checkout that are not in ``files``."""
     if not skill_content.strip():
         raise JudgeError(f"skill {skill_name!r} is blank")
-    message = build_message(skill_name, skill_content, files)
+    message = build_message(skill_name, drop_lint_rules(skill_content), files)
     spent: dict[str, Any] = {}
     query = _Query(model=model, thinking_level=thinking_level, review_logger=review_logger)
     candidates, spent = await _stage(

@@ -246,3 +246,41 @@ async def test_only_the_verdicts_call_may_use_tools(tmp_path):
     assert verdicts_options.max_tool_calls == 3
     assert {o.thinking_level for o in captured} == {"low"}
     assert all(o.no_context_files for o in captured)
+
+
+LINT_SKILL = """# Go
+
+## Layout
+
+1. [Mandatory] **Wire in main.**
+   - Violation when: a DI library is imported.
+
+2. [Mandatory] **Core never imports infra.**
+   <!-- Lint: golangci-lint revive imports-blocklist -->
+   - Violation when: a core file imports `internal/infra/`.
+
+3. [Mandatory] **Never read the environment.**
+   <!-- Lint: golangci-lint forbidigo -->
+   - Violation when: a line calls `os.Getenv`.
+
+## Errors
+
+4. [Mandatory] **Never swallow an error.**
+   - Violation when: `_ = f()`.
+"""
+
+
+async def test_rules_marked_as_lint_enforced_never_reach_the_judge():
+    run_query = AsyncMock(side_effect=[_candidates()])
+    with patch("baloo.standards.judge._run_query", run_query):
+        await judge_skill("go", LINT_SKILL, [FILE], model="haiku")
+    message = run_query.await_args.args[0]
+    assert "Core never imports infra" not in message
+    assert "Never read the environment" not in message
+    assert "<!-- Lint:" not in message
+    for kept in (
+        "1. [Mandatory] **Wire in main.**",
+        "## Errors",
+        "4. [Mandatory] **Never swallow an error.**",
+    ):
+        assert kept in message
