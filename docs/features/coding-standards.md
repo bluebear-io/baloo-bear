@@ -57,6 +57,16 @@ If the repository has no rules file, or no rule matches a changed file, the feat
 - Rules with `tool_category` other than `write_file` (or empty), rules with an `agent`, and rules
   with `"skip_coding_standards": true` are ignored.
 - When several rules name the same skill for a file, the first one applies.
+- A numbered rule of a skill (`1. ...` at column 0, with an indented body) whose title is
+  followed by a `<!-- Lint: <tool> <check> -->` line is enforced by a linter. Baloo leaves it out
+  of the judge's input; the rule stays in the skill as guidance for whoever writes the code. Every
+  other rule is judged, and a skill whose rules are all marked costs no model call.
+
+  ```markdown
+  3. [Mandatory] **Core packages never import infra packages.**
+     <!-- Lint: golangci-lint revive imports-blocklist -->
+     - Violation when: a file under `internal/core/` imports `internal/infra/`.
+  ```
 
 ## Umbrella Repository
 

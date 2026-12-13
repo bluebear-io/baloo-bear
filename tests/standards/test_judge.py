@@ -257,16 +257,23 @@ LINT_SKILL = """# Go
 
 2. [Mandatory] **Core never imports infra.**
    <!-- Lint: golangci-lint revive imports-blocklist -->
+   ```go
+# not a heading
+1. not a rule
+   ```
    - Violation when: a core file imports `internal/infra/`.
 
 3. [Mandatory] **Never read the environment.**
    <!-- Lint: golangci-lint forbidigo -->
    - Violation when: a line calls `os.Getenv`.
 
+Closing guidance stays.
+
 ## Errors
 
 4. [Mandatory] **Never swallow an error.**
    - Violation when: `_ = f()`.
+   - Not a violation: a line that quotes `<!-- Lint: x -->` in prose.
 """
 
 
@@ -275,12 +282,34 @@ async def test_rules_marked_as_lint_enforced_never_reach_the_judge():
     with patch("baloo.standards.judge._run_query", run_query):
         await judge_skill("go", LINT_SKILL, [FILE], model="haiku")
     message = run_query.await_args.args[0]
-    assert "Core never imports infra" not in message
-    assert "Never read the environment" not in message
-    assert "<!-- Lint:" not in message
+    for dropped in (
+        "Core never imports infra",
+        "not a heading",
+        "not a rule",
+        "a core file imports",
+        "Never read the environment",
+        "golangci-lint",
+    ):
+        assert dropped not in message
     for kept in (
         "1. [Mandatory] **Wire in main.**",
+        "Closing guidance stays.",
         "## Errors",
         "4. [Mandatory] **Never swallow an error.**",
+        "a line that quotes `<!-- Lint: x -->` in prose.",
     ):
         assert kept in message
+
+
+async def test_a_skill_whose_rules_are_all_lint_enforced_is_not_judged():
+    skill = """# Go
+
+1. [Mandatory] **Never read the environment.**
+   <!-- Lint: golangci-lint forbidigo -->
+   - Violation when: a line calls `os.Getenv`.
+"""
+    run_query = AsyncMock()
+    with patch("baloo.standards.judge._run_query", run_query):
+        result = await judge_skill("go", skill, [FILE], model="haiku")
+    run_query.assert_not_awaited()
+    assert result.violations == []
