@@ -22,6 +22,7 @@ Resolved model IDs depend on `AGENT_PROVIDER`:
 | `google` | `gemini-3.5-flash-lite` | `gemini-3.8-flash` | `gemini-3.1-pro-preview` |
 | `amazon-bedrock` | `us.anthropic.claude-haiku-4-5-20251001-v1:0` | `us.anthropic.claude-sonnet-5` | `us.anthropic.claude-opus-5-5` |
 | `openai` | `gpt-6-luna` | `gpt-6-sol` | `gpt-6-astra` |
+| `azure` | `gpt-6-luna` | `gpt-6-sol` | `gpt-6-astra` |
 | `databricks` | `system.ai.claude-haiku-4-5` | `system.ai.claude-sonnet-4-6` | `system.ai.claude-opus-4-6` |
 | `openrouter` | `z-ai/glm-5.3-flash` | `z-ai/glm-5.3` | `moonshotai/kimi-k2.7-code` |
 
@@ -133,6 +134,7 @@ Each provider needs its own credentials:
 | Anthropic | `ANTHROPIC_API_KEY` |
 | Google | `GEMINI_API_KEY` |
 | OpenAI | `OPENAI_API_KEY` |
+| Azure OpenAI (Foundry) | `AZURE_OPENAI_API_KEY` + `AZURE_OPENAI_BASE_URL` (see [Azure OpenAI Setup](azure.md)) |
 | Amazon Bedrock | AWS credentials / IRSA / bearer token (see [Amazon Bedrock](#amazon-bedrock)) |
 | Databricks | `DATABRICKS_HOST` + `DATABRICKS_TOKEN` (see [Databricks Setup](databricks.md)) |
 

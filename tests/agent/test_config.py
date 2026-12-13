@@ -168,6 +168,16 @@ def test_openai_tier_short_names(monkeypatch):
     assert get_agent_options("sonnet").provider == "openai"
 
 
+def test_azure_tier_short_names(monkeypatch):
+    monkeypatch.setenv("AGENT_PROVIDER", "azure")
+    reset_settings()
+
+    assert get_agent_options("haiku").model == "gpt-6-luna"
+    assert get_agent_options("sonnet").model == "gpt-6-sol"
+    assert get_agent_options("opus").model == "gpt-6-astra"
+    assert get_agent_options("sonnet").provider == "azure"
+
+
 def test_bedrock_provider_model_string(monkeypatch):
     from baloo.agent.config import get_agent_options
 
