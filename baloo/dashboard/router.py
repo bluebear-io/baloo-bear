@@ -97,6 +97,7 @@ SETTING_CATEGORIES = {
         "pi_binary_path",
         "pi_thinking_level",
         "databricks_host",
+        "azure_foundry_models",
         "openrouter_provider_order",
         "openrouter_allow_fallbacks",
     },
@@ -161,6 +162,7 @@ AGENT_PROVIDER_CHOICES = (
     ("amazon-bedrock", "Amazon Bedrock"),
     ("google", "Google Gemini"),
     ("openai", "OpenAI"),
+    ("azure", "Azure OpenAI (Foundry)"),
     ("databricks", "Databricks AI Gateway"),
     ("openrouter", "OpenRouter (ZDR endpoints only)"),
 )
