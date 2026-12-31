@@ -116,6 +116,11 @@ class Settings(BaseSettings):
         default=True,
         description="Use GitHub Checks API for MEDIUM severity issues",
     )
+    shadow_mode: bool = Field(
+        default=False,
+        description="Run full reviews without writing anything to GitHub; results are only "
+        "saved to the database for the dashboard (use with DATABASE_ENABLED=true)",
+    )
 
     # Database Configuration
     database_url: str = Field(default="", description="PostgreSQL connection URL")
@@ -361,6 +366,11 @@ def get_settings() -> Settings:
             logger.warning(
                 "WEBHOOK_PRE_VERIFIED is enabled — webhook signature verification is DISABLED. "
                 "Only use this when running behind a trusted proxy."
+            )
+        if _settings.shadow_mode and not _settings.database_enabled:
+            logger.warning(
+                "SHADOW_MODE is enabled but DATABASE_ENABLED is false — reviews will run and "
+                "their results will be discarded. Enable the database to see them in the dashboard."
             )
     return _settings
 

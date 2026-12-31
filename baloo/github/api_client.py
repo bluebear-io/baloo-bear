@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from baloo.config.settings import get_settings
 from baloo.github.auth import GitHubAuth
 from baloo.github.discussions import (
     build_discussion_digest,
@@ -135,7 +136,10 @@ def _enum_value(value) -> str:
 
 
 class GitHubAPIClient:
-    """Client for interacting with GitHub API."""
+    """Client for interacting with GitHub API.
+
+    Every method that writes to GitHub must return early when ``shadow_mode`` is on.
+    """
 
     def __init__(
         self,
@@ -436,6 +440,17 @@ class GitHubAPIClient:
                     pr_number,
                 )
 
+        if get_settings().shadow_mode:
+            logger.info(
+                "Shadow mode: skipped posting review with %d inline comment(s) on %s#%s",
+                len(valid_comments),
+                repo_full_name,
+                pr_number,
+            )
+            return PostedReviewResult(
+                attempted=len(review_result.comments), posted=0, dropped=dropped_comments
+            )
+
         # Determine review event
         # Note: We intentionally never use REQUEST_CHANGES to avoid blocking PRs.
         # Baloo provides feedback via comments but lets humans make merge decisions.
@@ -504,8 +519,12 @@ class GitHubAPIClient:
             comment: Comment text
 
         Returns:
-            The comment ID
+            The comment ID, or 0 in shadow mode (nothing was posted, so there is nothing to edit)
         """
+        if get_settings().shadow_mode:
+            logger.info("Shadow mode: skipped commenting on %s#%s", repo_full_name, pr_number)
+            return 0
+
         comment_url = f"{self.base_url}/repos/{repo_full_name}/issues/{pr_number}/comments"
         response = await self._http.post(
             comment_url,
@@ -524,6 +543,10 @@ class GitHubAPIClient:
             comment_id: The comment ID to edit
             comment: New comment text
         """
+        if get_settings().shadow_mode:
+            logger.info("Shadow mode: skipped editing comment %s on %s", comment_id, repo_full_name)
+            return
+
         comment_url = f"{self.base_url}/repos/{repo_full_name}/issues/comments/{comment_id}"
         response = await self._http.patch(
             comment_url,
@@ -536,6 +559,12 @@ class GitHubAPIClient:
         self, repo_full_name: str, comment_id: int, content: str = "eyes"
     ) -> None:
         """Add a reaction to an issue/PR conversation comment (acknowledges a command)."""
+        if get_settings().shadow_mode:
+            logger.info(
+                "Shadow mode: skipped reacting to comment %s on %s", comment_id, repo_full_name
+            )
+            return
+
         url = f"{self.base_url}/repos/{repo_full_name}/issues/comments/{comment_id}/reactions"
         response = await self._http.post(
             url,
@@ -561,8 +590,17 @@ class GitHubAPIClient:
             comment: Comment body
 
         Returns:
-            True if reply was successful, False if comment is outdated (404)
+            True if reply was successful, False if comment is outdated (404) or in shadow mode
         """
+        if get_settings().shadow_mode:
+            logger.info(
+                "Shadow mode: skipped replying to comment %s on %s#%s",
+                review_comment_id,
+                repo_full_name,
+                pr_number,
+            )
+            return False
+
         reply_url = f"{self.base_url}/repos/{repo_full_name}/pulls/{pr_number}/comments/{review_comment_id}/replies"
         response = await self._http.post(
             reply_url,
@@ -585,8 +623,13 @@ class GitHubAPIClient:
             thread_node_id: The GraphQL node ID of the thread (PullRequestReviewThread.id).
 
         Returns:
-            True on success, False on any error (fail-open — a failed resolve is not fatal).
+            True on success, False on any error (fail-open — a failed resolve is not fatal)
+            or in shadow mode.
         """
+        if get_settings().shadow_mode:
+            logger.info("Shadow mode: skipped resolving thread %s", thread_node_id)
+            return False
+
         mutation = """
         mutation($threadId: ID!) {
           resolveReviewThread(input: {threadId: $threadId}) {

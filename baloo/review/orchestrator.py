@@ -1043,6 +1043,12 @@ async def _process_thread_reply(
     Fetches thread context, runs the ThreadAgent, posts a reply if needed,
     and writes a feedback signal on concession.
     """
+    if settings.shadow_mode:
+        # The reply could never be posted, and a concession nobody saw should not
+        # teach Baloo to suppress future findings.
+        logger.info("Shadow mode: skipped thread reply on %s#%s", repo_full_name, pr_number)
+        return
+
     from baloo.agent.thread_agent import ThreadAgent
     from baloo.db.feedback_service import FeedbackService
     from baloo.github.discussions import build_discussion_comment
@@ -1763,9 +1769,10 @@ async def process_pr_review(
                             findings=routed["checks"],
                         )
 
-                    logger.info(
-                        f"Successfully posted GitHub Check with {len(routed['checks'])} annotations"
-                    )
+                    if not settings.shadow_mode:
+                        logger.info(
+                            f"Successfully posted GitHub Check with {len(routed['checks'])} annotations"
+                        )
                     checks_posted = True
 
                 except Exception as check_error:

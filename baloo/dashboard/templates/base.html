@@ -38,6 +38,13 @@
   <main class="main">
     <div hx-get="/dashboard/upgrade-banner" hx-trigger="load" hx-swap="outerHTML"></div>
 
+    {% if shadow_mode() %}
+    <div class="alert alert--warn" style="margin-bottom: var(--space-5)">
+      <strong>Shadow mode</strong> &mdash; Baloo is not writing to GitHub. Statuses such as
+      &ldquo;approved&rdquo; show what it would have posted.
+    </div>
+    {% endif %}
+
     {% block page_head %}
     {% if page_title %}
     <div class="page-head">
