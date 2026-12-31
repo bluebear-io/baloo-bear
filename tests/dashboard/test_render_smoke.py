@@ -232,7 +232,7 @@ def test_dead_settings_are_gone() -> None:
 
 
 @pytest.mark.parametrize("enabled", [True, False])
-def test_shadow_mode_banner(enabled: bool, monkeypatch) -> None:
+def test_shadow_mode_banner(enabled: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(get_settings(), "shadow_mode", enabled)
     with patch(
         "baloo.dashboard.router.DashboardService.list_reviews",

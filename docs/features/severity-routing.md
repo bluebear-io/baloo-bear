@@ -4,6 +4,8 @@ Baloo routes findings to different GitHub surfaces based on severity, so develop
 
 Baloo never submits a "Request Changes" review and never blocks a merge. Its review is either an approval or a plain comment; merge decisions stay with humans.
 
+In [shadow mode](dashboard.md#shadow-mode) (`SHADOW_MODE=true`) nothing described here is posted to GitHub.
+
 ## Routing Rules
 
 | Severity | Where It Goes | Prevents Baloo's approval? |

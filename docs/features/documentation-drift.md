@@ -138,7 +138,7 @@ Baloo treats `.md`, `.mdx`, `.rst`, and `.csv` files as documentation paths.
 
 ## Report Behavior
 
-Baloo posts at most one documentation drift report per PR. The report is an issue comment, not an inline review comment, because the stale documentation may be outside the PR diff.
+Baloo posts at most one documentation drift report per PR. The report is an issue comment, not an inline review comment, because the stale documentation may be outside the PR diff. In [shadow mode](dashboard.md#shadow-mode) the report is neither posted nor stored.
 
 Baloo uses the stable sentinel `<!-- baloo:documentation-drift-report -->` to find its previous report:
 

@@ -1256,6 +1256,8 @@ async def process_pr_review(
             github_client = GitHubAPIClient(installation_id)
 
             # Post initial comment for main PR events only
+            # In shadow mode nothing is posted and the ID is 0, so the truthiness checks on
+            # progress_comment_id below treat it as "no comment to update".
             if notify_progress:
                 progress_comment_id = await github_client.post_comment(
                     repo_full_name,
@@ -1754,6 +1756,7 @@ async def process_pr_review(
                         summary = "No MEDIUM severity findings"
                         text = None
                     async with GitHubChecksClient(installation_id) as checks_client:
+                        # "" in shadow mode; only add_annotations uses it, which is then a no-op.
                         check_run_id = await checks_client.create_check_run(
                             repo_full_name=repo_full_name,
                             commit_sha=pr_context.head_sha,
