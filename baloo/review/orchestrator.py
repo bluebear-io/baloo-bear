@@ -1043,6 +1043,12 @@ async def _process_thread_reply(
     Fetches thread context, runs the ThreadAgent, posts a reply if needed,
     and writes a feedback signal on concession.
     """
+    if settings.shadow_mode:
+        # The reply could never be posted, and a concession nobody saw should not
+        # teach Baloo to suppress future findings.
+        logger.info("Shadow mode: skipped thread reply on %s#%s", repo_full_name, pr_number)
+        return
+
     from baloo.agent.thread_agent import ThreadAgent
     from baloo.db.feedback_service import FeedbackService
     from baloo.github.discussions import build_discussion_comment
@@ -1250,6 +1256,8 @@ async def process_pr_review(
             github_client = GitHubAPIClient(installation_id)
 
             # Post initial comment for main PR events only
+            # In shadow mode nothing is posted and the ID is 0, so the truthiness checks on
+            # progress_comment_id below treat it as "no comment to update".
             if notify_progress:
                 progress_comment_id = await github_client.post_comment(
                     repo_full_name,
@@ -1748,6 +1756,7 @@ async def process_pr_review(
                         summary = "No MEDIUM severity findings"
                         text = None
                     async with GitHubChecksClient(installation_id) as checks_client:
+                        # "" in shadow mode; only add_annotations uses it, which is then a no-op.
                         check_run_id = await checks_client.create_check_run(
                             repo_full_name=repo_full_name,
                             commit_sha=pr_context.head_sha,
@@ -1763,9 +1772,10 @@ async def process_pr_review(
                             findings=routed["checks"],
                         )
 
-                    logger.info(
-                        f"Successfully posted GitHub Check with {len(routed['checks'])} annotations"
-                    )
+                    if not settings.shadow_mode:
+                        logger.info(
+                            f"Successfully posted GitHub Check with {len(routed['checks'])} annotations"
+                        )
                     checks_posted = True
 
                 except Exception as check_error:

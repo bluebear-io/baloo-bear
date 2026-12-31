@@ -71,6 +71,25 @@ Secrets are never exposed: sensitive settings (API keys, private keys, passwords
 | `DASHBOARD_USERNAME` | — | Basic auth username |
 | `DASHBOARD_PASSWORD` | — | Basic auth password |
 
+## Shadow Mode
+
+Set `SHADOW_MODE=true` to evaluate Baloo without anyone seeing it on their pull requests. Webhooks trigger full reviews as usual, but nothing is written to GitHub; findings, cost and logs are saved for the dashboard, which shows a banner while the mode is on.
+
+```bash
+SHADOW_MODE=true
+DATABASE_ENABLED=true
+DASHBOARD_USERNAME=...
+DASHBOARD_PASSWORD=...
+```
+
+It is set by environment variable only (restart to change), so dashboard access is not enough to turn posting on. Things to know when reading the results:
+
+- **Findings can repeat across pushes.** Baloo recognizes earlier findings by its own review threads, which do not exist in shadow mode.
+- **Outcomes are weaker evidence.** With no threads to reply to, they mostly reflect whether code near the finding changed before merge.
+- **Statuses are hypothetical.** "Approved" or "changes requested" is what Baloo would have concluded. Past reviews are not individually marked as shadow runs.
+- **Report text is not saved.** Only the fidelity score is stored; documentation drift reports are not.
+- **Replies to existing Baloo threads are ignored.**
+
 ## Without the Dashboard
 
 If you don't need review history, leave `DATABASE_ENABLED=false`. Baloo works fine without a database — it just won't persist review data between restarts.

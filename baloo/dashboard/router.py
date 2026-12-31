@@ -37,6 +37,7 @@ router = APIRouter(
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.globals["current_version"] = current_version()
+templates.env.globals["shadow_mode"] = lambda: get_settings().shadow_mode
 
 # One-shot flash payloads for PRG redirects. Location only carries a server-
 # generated token so user-controlled form values never flow into the URL
@@ -105,6 +106,7 @@ SETTING_CATEGORIES = {
         "review_auto_approve",
         "review_min_severity",
         "review_use_checks_api",
+        "shadow_mode",
     },
     "Database": {"database_url", "database_enabled", "installation_id"},
     "Dashboard": {
@@ -258,6 +260,7 @@ COMMON_SETTINGS = frozenset(
         "review_auto_approve",
         "review_min_severity",
         "review_use_checks_api",
+        "shadow_mode",
         "ticket_id_prefix",
         "fp_verification_enabled",
         "thread_agent_enabled",

@@ -2,6 +2,8 @@
 
 When a developer replies to a Baloo inline review comment, a lightweight agent reads the conversation and responds appropriately — explaining, suggesting fixes, or conceding when the developer's reasoning is valid.
 
+The agent must stay off in [shadow mode](dashboard.md#shadow-mode): a concession that no developer saw would still become a feedback signal and suppress findings in later reviews.
+
 ## How It Works
 
 1. Developer replies to a Baloo inline comment on a PR

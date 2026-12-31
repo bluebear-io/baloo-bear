@@ -68,6 +68,8 @@ These are needed because Baloo:
 - receives `@baloo review` commands
 - posts medium-severity findings to the Checks tab
 
+To evaluate Baloo without it posting anything, set `SHADOW_MODE=true` and review the results in the dashboard. See [Shadow Mode](features/dashboard.md#shadow-mode).
+
 ## 5. Subscribe to GitHub Events
 
 Enable these events:

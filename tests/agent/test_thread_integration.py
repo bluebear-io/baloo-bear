@@ -83,6 +83,7 @@ async def test_process_thread_reply_concede_writes_signal():
             "baloo.db.feedback_service.FeedbackService.write_signal", new_callable=AsyncMock
         ) as mock_write,
     ):
+        mock_settings.shadow_mode = False
         mock_settings.thread_agent_max_replies = 3
 
         await _process_thread_reply(
@@ -200,6 +201,7 @@ async def test_process_thread_reply_escalation_cap():
             return_value=asyncio.Semaphore(3),
         ),
     ):
+        mock_settings.shadow_mode = False
         mock_settings.thread_agent_max_replies = 3
 
         await _process_thread_reply(

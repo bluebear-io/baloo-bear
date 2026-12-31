@@ -172,6 +172,7 @@ Settings are configured via environment variables; allowlisted agent knobs can a
 | `FP_VERIFICATION_ENABLED`     | `true`                    | Enable LLM false-positive verification                                                   |
 | `DATABASE_ENABLED`            | `false`                   | Enable PostgreSQL review history                                                         |
 | `DASHBOARD_ENABLED`           | `true`                    | Enable review dashboard UI (needs `DATABASE_ENABLED` + credentials)                      |
+| `SHADOW_MODE`                 | `false`                   | Review without writing to GitHub; results go to the dashboard (needs `DATABASE_ENABLED`) |
 | `REPO_CACHE_ENABLED`          | `true`                    | Check out the PR repo so the agent reads real code, not just the diff                    |
 | `REPO_SANDBOX_MODE`           | `bwrap`                   | Sandbox the agent subprocess to the review worktree (falls back to `off` if unavailable) |
 | `FIDELITY_ENABLED`            | `true`                    | Compare PRs against plan docs                                                            |

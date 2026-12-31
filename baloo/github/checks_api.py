@@ -6,6 +6,7 @@ import logging
 
 import httpx
 
+from baloo.config.settings import get_settings
 from baloo.github.auth import GitHubAuth
 from baloo.github.models import ReviewComment
 
@@ -103,8 +104,12 @@ class GitHubChecksClient:
             text: Optional full Markdown details shown on the check run
 
         Returns:
-            Check run ID as string
+            Check run ID as string, or "" in shadow mode
         """
+        if get_settings().shadow_mode:
+            logger.info("Shadow mode: skipped creating check run '%s' on %s", name, repo_full_name)
+            return ""
+
         url = f"{self.base_url}/repos/{repo_full_name}/check-runs"
         output = {"title": name, "summary": summary}
         if text:
@@ -140,6 +145,12 @@ class GitHubChecksClient:
             check_run_id: Check run ID from create_check_run
             findings: List of findings to add as annotations
         """
+        if get_settings().shadow_mode:
+            logger.info(
+                "Shadow mode: skipped adding %d annotation(s) on %s", len(findings), repo_full_name
+            )
+            return
+
         if not findings:
             logger.debug("No findings to annotate")
             return

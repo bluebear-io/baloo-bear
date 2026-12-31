@@ -15,6 +15,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from baloo.config.settings import get_settings
 from baloo.dashboard.auth import verify_credentials
 from baloo.dashboard.router import router
 
@@ -228,3 +229,15 @@ def test_dead_settings_are_gone() -> None:
 
     for name in ("agent_max_tokens", "agent_temperature"):
         assert name not in Settings.model_fields, f"{name} is dead config; remove it"
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_shadow_mode_banner(enabled: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "shadow_mode", enabled)
+    with patch(
+        "baloo.dashboard.router.DashboardService.list_reviews",
+        new=AsyncMock(return_value=REVIEWS),
+    ):
+        response = TestClient(_build_app()).get("/dashboard/reviews")
+
+    assert ("Shadow mode" in response.text) is enabled
