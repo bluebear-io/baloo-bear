@@ -47,21 +47,21 @@ def _mark_delivery_seen(delivery_id: str | None, ttl_seconds: int) -> bool:
     return False
 
 
-_REVIEW_COMMAND = "@baloo review"
+_REVIEW_COMMAND = "/baloo review"
 # Only people with write access to the repo may spend review budget via a comment command.
 # GitHub stamps every comment with the author's association, so this needs no extra API call.
 _REVIEW_COMMAND_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 
 
 def _is_review_command(body: str) -> bool:
-    """True when a comment's first line is the `@baloo review` command (case-insensitive)."""
+    """True when a comment's first line is the `/baloo review` command (case-insensitive)."""
     if not body:
         return False
     lines = body.strip().splitlines()
     if not lines:
         return False
     tokens = lines[0].strip().lower().split()
-    return tokens[:2] == ["@baloo", "review"]
+    return tokens[:2] == _REVIEW_COMMAND.split()
 
 
 async def _run_review_command(
@@ -71,7 +71,7 @@ async def _run_review_command(
     comment_id: int | None,
     delivery_id: str | None,
 ) -> None:
-    """Acknowledge a `@baloo review` command with a reaction, then run a full review.
+    """Acknowledge a `/baloo review` command with a reaction, then run a full review.
 
     Passes head_sha="" so the review skips DB-level dedup and always re-runs — an explicit
     command means "review the current head now", even if it was reviewed before.
@@ -82,7 +82,7 @@ async def _run_review_command(
                 await gh_client.add_reaction(repo_full_name, comment_id, "eyes")
         except Exception:
             logger.warning(
-                "Failed to react to @baloo review command on %s#%s",
+                "Failed to react to /baloo review command on %s#%s",
                 repo_full_name,
                 pr_number,
                 exc_info=True,
@@ -92,7 +92,7 @@ async def _run_review_command(
         repo_full_name,
         pr_number,
         installation_id,
-        trigger_reason="issue_comment:@baloo review",
+        trigger_reason=f"issue_comment:{_REVIEW_COMMAND}",
         notify_progress=True,
         synchronize_base_sha=None,
         head_sha="",
@@ -549,7 +549,7 @@ async def handle_webhook(
         association = comment_data.get("author_association", "")
         if association not in _REVIEW_COMMAND_ASSOCIATIONS:
             logger.info(
-                "Ignoring @baloo review on %s#%s from @%s — association %s not authorized",
+                "Ignoring /baloo review on %s#%s from @%s — association %s not authorized",
                 _repo_full_name or "",
                 issue.get("number", 0),
                 (comment_data.get("user") or {}).get("login", ""),
@@ -577,7 +577,7 @@ async def handle_webhook(
         background_tasks.add_task(lambda: None)
 
         logger.info(
-            "Queued @baloo review command for %s#%s (comment=%s)",
+            "Queued /baloo review command for %s#%s (comment=%s)",
             repo_full_name,
             pr_number,
             comment_id,

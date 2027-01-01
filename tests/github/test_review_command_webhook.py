@@ -1,4 +1,4 @@
-"""Tests for the `@baloo review` issue-comment command."""
+"""Tests for the `/baloo review` issue-comment command."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def client():
 def _make_issue_comment_payload(
     *,
     action: str = "created",
-    body: str = "@baloo review",
+    body: str = "/baloo review",
     author_association: str = "MEMBER",
     author: str = "maintainer",
     is_pull_request: bool = True,
@@ -88,13 +88,13 @@ def _post(client, payload: dict, delivery: str | None = None):
 @pytest.mark.parametrize(
     "body,expected",
     [
-        ("@baloo review", True),
-        ("@BALOO Review", True),
-        ("  @baloo review  ", True),
-        ("@baloo review please re-run", True),
-        ("@baloo review\nthanks", True),
-        ("@baloo reviewer", False),
-        ("please @baloo review", False),
+        ("/baloo review", True),
+        ("/BALOO Review", True),
+        ("  /baloo review  ", True),
+        ("/baloo review please re-run", True),
+        ("/baloo review\nthanks", True),
+        ("/baloo reviewer", False),
+        ("please /baloo review", False),
         ("looks good to me", False),
         ("", False),
         ("   ", False),
@@ -184,5 +184,5 @@ async def test_run_review_command_reacts_then_forces_full_review():
     _, kwargs = mock_review.call_args
     # head_sha="" forces a fresh review (skips DB-level dedup)
     assert kwargs["head_sha"] == ""
-    assert kwargs["trigger_reason"] == "issue_comment:@baloo review"
+    assert kwargs["trigger_reason"] == "issue_comment:/baloo review"
     assert kwargs["synchronize_base_sha"] is None

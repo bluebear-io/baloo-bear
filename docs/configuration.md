@@ -136,7 +136,7 @@ Short names resolve to `z-ai/glm-5.3-flash` / `z-ai/glm-5.3` / `moonshotai/kimi-
 |---|---|---|
 | `REVIEW_AUTO_APPROVE` | `false` | Auto-approve PRs with no CRITICAL/HIGH findings (opt-in) |
 | `REVIEW_MIN_SEVERITY` | `MEDIUM` | Minimum severity to post: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` |
-| `REVIEW_USE_CHECKS_API` | `true` | Post a `Baloo Code Quality` check run on every review (MEDIUM findings become its annotations; the completion comment contains their full text either way). The check's **Re-run** button triggers a fresh review |
+| `REVIEW_USE_CHECKS_API` | `true` | Post a `Baloo Code Quality` check run on every review (MEDIUM findings become its annotations; the completion comment contains their full text either way) |
 
 ## FP Verification
 
