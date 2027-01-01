@@ -1284,8 +1284,7 @@ async def test_completion_comment_tells_how_to_rerequest_a_review():
     await _run_review(gc, agent, notify_progress=True)
 
     completion = gc.edit_comment.call_args.args[2]
-    assert "`@baloo review`" in completion
-    assert 're-run the "Baloo Code Quality" check' in completion
+    assert "`/baloo review`" in completion
 
 
 @pytest.mark.asyncio

@@ -22,7 +22,7 @@ Website: [Bluebear Security](https://www.bluebear.io)
 - **Respects your conventions** — reads `AGENTS.md` and `CONTRIBUTING.md` from your repo and enforces them
 - **Follows per-PR review briefs** — when a PR includes `## Review guidance for Baloo`, Baloo verifies those falsifiable, context-aware checks and cites them in findings
 - **Posts like a teammate** — inline comments on specific lines, severity labels, and an approval when no CRITICAL or HIGH issues remain (if auto-approve is on). Baloo never blocks a merge; humans decide
-- **Runs on every push** — new commits on non-draft PRs get reviewed automatically (merge-from-base commits are skipped), with discussion thread tracking across iterations; comment `@baloo review` to ask for another pass
+- **Runs on every push** — new commits on non-draft PRs get reviewed automatically (merge-from-base commits are skipped), with discussion thread tracking across iterations; comment `/baloo review` to ask for another pass
 - **Self-hosted** — no Baloo-hosted backend; review context goes only to the model provider you configure, with your own credentials
 
 ## Use Cases
@@ -87,7 +87,7 @@ Go to **GitHub Settings → Developer settings → GitHub Apps → New GitHub Ap
 - **Webhook URL**: Your public HTTPS endpoint (e.g. `https://baloo.example.com/webhook`)
 - **Permissions**: Pull requests (read/write), Contents (read), Checks (read/write), Issues (read)
 - **Events**: Pull request, Pull request review comment, Issue comment, Check run, Check suite
-  (Issue comment powers the `@baloo review` command; Check run/suite power the Re-run button)
+  (Issue comment powers the `/baloo review` command)
 - Download the private key `.pem` file
 
 ### 2. Deploy with Docker

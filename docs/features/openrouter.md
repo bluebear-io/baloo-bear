@@ -48,7 +48,7 @@ Provider slugs are OpenRouter's (lowercase). A provider in the list that does no
 
 ## Step 3 — Verify
 
-Use **Test connection** on the dashboard Settings page, then trigger a review with `@baloo review` on a PR. In OpenRouter's *Activity* page, each request shows the upstream provider it was routed to.
+Use **Test connection** on the dashboard Settings page, then trigger a review with `/baloo review` on a PR. In OpenRouter's *Activity* page, each request shows the upstream provider it was routed to.
 
 ## Cost reporting
 

@@ -65,7 +65,7 @@ These are needed because Baloo:
 - reads PRs and posts review comments
 - reads repository files such as `AGENTS.md` and `CONTRIBUTING.md`
 - posts general PR comments
-- receives `@baloo review` commands
+- receives `/baloo review` commands
 - posts medium-severity findings to the Checks tab
 
 ## 5. Subscribe to GitHub Events
@@ -73,15 +73,14 @@ These are needed because Baloo:
 Enable these events:
 
 - `Pull request`
-- `Issue comment` (for the `@baloo review` command)
+- `Issue comment` (for the `/baloo review` command)
 - `Pull request review comment` (for replies to Baloo's inline threads)
-- `Check run` and `Check suite` (for the Re-run button)
+- `Check run` and `Check suite`
 
 Baloo currently reacts to:
 
 - PR opened, synchronized, reopened, and ready-for-review transitions (draft PRs and merge-from-base commits are skipped)
-- **Re-run** on the `Baloo Code Quality` check in the Checks tab (or "Re-run all checks"), which requests a fresh review of the current head
-- `@baloo review` posted as a PR comment by a collaborator
+- `/baloo review` posted as a PR comment by a collaborator, which requests a full review of the current head
 - replies to Baloo's inline review threads, when the [thread agent](features/thread-agent.md) is enabled (`THREAD_AGENT_ENABLED`, off by default)
 
 ## 6. Configure Baloo
@@ -186,7 +185,7 @@ A simple smoke test:
 1. Open a PR
 2. Wait for Baloo to review it
 3. Push another commit to the same PR
-4. Comment `@baloo review` on the PR
+4. Comment `/baloo review` on the PR
 
 Expected results:
 
@@ -196,7 +195,7 @@ Expected results:
 - Baloo posts review output
 - medium findings appear in the Checks tab when present
 - the second push triggers another review
-- the `@baloo review` comment gets a 👀 reaction and triggers another review
+- the `/baloo review` comment gets a 👀 reaction and triggers another review
 
 ## 11. Optional Repository Conventions
 

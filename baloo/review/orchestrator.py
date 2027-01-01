@@ -1161,10 +1161,7 @@ async def _process_thread_reply(
 
 # GitHub cannot show the re-request arrow for an app in the Reviewers box, so the
 # completion comment is where developers learn how to ask for another pass.
-_RERUN_FOOTER = (
-    "\n\n🔄 Want another pass? Comment `@baloo review`, "
-    'or re-run the "Baloo Code Quality" check.'
-)
+_RERUN_FOOTER = "\n\n🔄 Want another pass? Comment `/baloo review`."
 
 
 async def process_pr_review(
@@ -1753,7 +1750,7 @@ async def process_pr_review(
                             commit_sha=pr_context.head_sha,
                             name="Baloo Code Quality",
                             conclusion="neutral",
-                            summary=summary + " — re-run this check to request a fresh review.",
+                            summary=summary,
                             text=text,
                         )
 
